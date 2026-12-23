@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-title" content="Depot">
+<meta name="robots" content="noindex">
+<title>Mein Musterdepot</title>
+<style>
+:root{color-scheme:light dark;--bg:#eef2f4;--fg:#14232d;--mut:#5b6b75;--line:#c5d0d6;--acc:#0b6e75}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1b23;--fg:#e6eef2;--mut:#94a7b3;--line:#2b3e4a;--acc:#55c2c9}}
+body{margin:0;padding:24px 18px;background:var(--bg);color:var(--fg);font:16px/1.4 -apple-system,system-ui,sans-serif}
+main{max-width:520px;margin:auto}
+h1{font-size:1.5rem;margin:0}
+h2{font-size:1.05rem;margin:22px 0 6px}
+p{margin:4px 0 12px;color:var(--mut)}
+a{color:inherit;text-decoration:none}
+.zeile{display:flex;justify-content:space-between;align-items:center;gap:12px;border-top:1px solid var(--line);padding:16px 0}
+.kopf{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.preis{font-size:1.15rem;font-weight:700;font-variant-numeric:tabular-nums}
+.klein{color:var(--mut);font-size:.9rem}
+.hit{color:var(--acc);font-weight:700}
+.pfeil{color:var(--mut);font-size:1.4rem}
+.zurueck{color:var(--acc);display:inline-block;margin-bottom:14px}
+.box{border-top:1px solid var(--line);padding-top:4px}
+.chart{margin-top:14px}
+.wahl{display:flex;gap:6px}
+.wahl button{margin:0;padding:6px 0;font-size:.85rem;background:transparent;color:var(--mut);border:1px solid var(--line)}
+.wahl button.an{background:var(--acc);border-color:var(--acc);color:var(--bg)}
+.info{margin-top:8px;font-size:.85rem;color:var(--mut);font-variant-numeric:tabular-nums}
+svg{width:100%;height:auto;margin-top:4px;display:block;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+svg text{font-size:10px;fill:var(--fg)}
+svg .achse{fill:var(--mut)}
+.g{stroke:var(--line);stroke-width:.6;opacity:.6}
+.f{fill:var(--acc);opacity:.08}
+.k{fill:none;stroke:var(--fg);stroke-width:1.3;stroke-linejoin:round}
+.w{fill:none;stroke:var(--acc);stroke-width:2;stroke-linejoin:round}
+.m{stroke:#d9534f;stroke-width:1;stroke-dasharray:4 3}
+.zl{stroke:#c98a12;stroke-width:1;stroke-dasharray:6 3}
+.d{fill:var(--acc)}
+.nr{fill:var(--bg);stroke:var(--acc);stroke-width:1.3}
+svg .nrt{font-weight:700;fill:var(--acc)}
+svg .marke{paint-order:stroke;stroke:var(--bg);stroke-width:3px}
+.kbox{fill:var(--acc)}
+svg .kt{fill:var(--bg);font-weight:700}
+.al{stroke:var(--fg);stroke-width:1;stroke-dasharray:2 3}
+.z{stroke:var(--mut);stroke-width:1}
+.zp{fill:var(--fg)}
+label{display:block;margin:12px 0;color:var(--mut)}
+input{display:block;box-sizing:border-box;width:100%;margin-top:4px;padding:10px;font:inherit;color:var(--fg);background:transparent;border:1px solid var(--line);border-radius:8px}
+button{width:100%;margin-top:12px;padding:12px;font:inherit;font-weight:600;color:var(--bg);background:var(--acc);border:0;border-radius:8px}
+button.weg{color:var(--acc);background:transparent;border:1px solid var(--line)}
+.link{display:block;color:var(--acc);border-top:1px solid var(--line);padding:16px 0}
+</style>
+</head>
+<body>
+<main id="app"><p>Kurse werden geladen …</p></main>
+<script>
+const owner = location.hostname.split('.')[0];
+const NS = 'http://www.w3.org/2000/svg';
+let daten = null, depot = null;
+const DATEN = 'depot';  // privates Repository mit den Daten
+const ordner = `https://api.github.com/repos/${owner}/${DATEN}/contents/`;
+const api = ordner+'depot.json';
+function token(){try{return localStorage.getItem('gh_token')||''}catch(e){return ''}}
+function merke(t){try{t?localStorage.setItem('gh_token',t):localStorage.removeItem('gh_token')}catch(e){}}
+async function github(t, opt={}){
+  const r=await fetch(api,{...opt,cache:'no-store',headers:{Authorization:'Bearer '+t,Accept:'application/vnd.github+json'}});
+  if(r.status===401){merke('');throw new Error('Der Token ist ungültig oder abgelaufen.')}
+  if(r.status===403||r.status===404) throw new Error('Dem Token fehlt die Berechtigung „Contents: Read and write“ für dieses Repository.');
+  if(!r.ok) throw new Error('GitHub-Fehler '+r.status+'. Bitte noch einmal versuchen.');
+  return r.json();
+}
+const lesen=f=>JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(f.content.replace(/\n/g,'')),c=>c.charCodeAt(0))));
+const packen=text=>btoa(String.fromCharCode(...new TextEncoder().encode(text)));
+async function speichern(t, aendern, notiz){
+  const f=await github(t);
+  const neu=aendern(lesen(f));
+  const text='[\n'+neu.map(a=>'  '+JSON.stringify(a)).join(',\n')+'\n]\n';
+  await github(t,{method:'PUT',body:JSON.stringify({message:notiz,content:packen(text),sha:f.sha})});
+  depot=neu;
+}
+function aktien(){
+  if(!depot) return daten.aktien;
+  return depot.map(d=>{
+    const a=daten.aktien.find(x=>x.symbol===d.symbol);
+    return a?{...a,name:d.name,ziel_oben:d.ziel_oben,ziel_unten:d.ziel_unten}:{...d,neu:true};
+  });
+}
+function el(tag, text, cls){const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e}
+function sv(tag, attrs){const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);return e}
+function zahl(x){return x!=null?String(x).replace('.',','):'offen'}
+const wae=a=>a.waehrung??'USD';
+function preis(a){if(a.neu) return 'wird geladen';return a.kurs!=null?a.kurs.toLocaleString('de-DE',{minimumFractionDigits:2})+' '+wae(a):'kein Kurs'}
+function ziele(a){
+  const z=el('div','','klein');
+  const u=el('span','Ziel unten: '+zahl(a.ziel_unten),a.ziel_unten!=null&&a.kurs<=a.ziel_unten?'hit':'');
+  const o=el('span','Ziel oben: '+zahl(a.ziel_oben),a.ziel_oben!=null&&a.kurs>=a.ziel_oben?'hit':'');
+  z.append(u,document.createTextNode('  ·  '),o);
+  return z;
+}
+function chart(a){
+  const v=a.verlauf;
+  if(!v||v.length<20) return null;
+  const tage=a.tage&&a.tage.length===v.length?a.tage:null;
+  const pts=a.punkte||[], n=v.length;
+  const datum=(i,o)=>new Date(tage[i]+'T12:00:00').toLocaleDateString('de-DE',o);
+  const geld=x=>x.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const box=el('div','','chart'), wahl=el('div','','wahl'), info=el('div','','info'), flaeche=el('div');
+  box.append(wahl,info,flaeche);
+  const krypto=/-(USD|EUR)$/.test(a.symbol);  // Krypto handelt täglich
+  const spannen=krypto?[['3M',91],['6M',182],['1J',365],['2J',n]]:[['3M',63],['6M',126],['1J',252],['2J',n]];
+  const noetig=pts.length?n-pts[0][0]+10:126;
+  let aktiv=(spannen.find(s=>s[1]>=noetig)||spannen[3])[0];
+  function male(){
+    const laenge=Math.min(spannen.find(s=>s[0]===aktiv)[1],n), s=n-laenge;
+    const W=360,H=280,L=2,R=48,O=14,U=22;
+    const teil=v.slice(s);
+    const akt=a.kurs!=null?a.kurs:v[n-1];
+    let mn=Math.min(akt,...teil), mx=Math.max(akt,...teil);
+    const h=(mx-mn)||1;
+    const linien=[['Ziel oben',a.ziel_oben,'zl'],['Ziel unten',a.ziel_unten,'zl'],['Ungültig',a.marke,'m']]
+      .filter(l=>l[1]!=null);
+    for(const l of linien) if(l[1]>mn-h*0.35&&l[1]<mx+h*0.35){mn=Math.min(mn,l[1]);mx=Math.max(mx,l[1])}
+    const rand=(mx-mn)*0.07||1; mn-=rand; mx+=rand;
+    const x=i=>L+(i-s)/(laenge-1)*(W-L-R);
+    const y=w=>O+(mx-w)/(mx-mn)*(H-O-U);
+    const svg=sv('svg',{viewBox:`0 0 ${W} ${H}`});
+    const text=(t,attrs)=>{const e=sv('text',attrs);e.textContent=t;svg.append(e);return e};
+    const roh=(mx-mn)/4, p=10**Math.floor(Math.log10(roh));
+    const schritt=[1,2,2.5,5,10].map(f=>f*p).find(q=>q>=roh);
+    for(let g=Math.ceil(mn/schritt)*schritt;g<=mx;g+=schritt){
+      svg.append(sv('line',{class:'g',x1:L,x2:W-R,y1:y(g),y2:y(g)}));
+      if(Math.abs(y(g)-y(akt))>12) text(g.toLocaleString('de-DE'),{class:'achse',x:W-R+5,y:y(g)+3.5});
+    }
+    if(tage) for(let j=0;j<4;j++){
+      const i=s+Math.round((laenge-1)*j/3);
+      text(datum(i,laenge>200?{month:'short',year:'2-digit'}:{day:'numeric',month:'short'}),
+        {class:'achse',x:x(i),y:H-6,'text-anchor':['start','middle','middle','end'][j]});
+    }
+    const zug=teil.map((w,j)=>`${x(j+s).toFixed(1)},${y(w).toFixed(1)}`).join(' ');
+    svg.append(sv('polygon',{class:'f',points:`${L},${H-U} ${zug} ${W-R},${H-U}`}));
+    svg.append(sv('polyline',{class:'k',points:zug}));
+    for(const [name,wert,kl] of linien){
+      if(wert<mn||wert>mx) continue;
+      svg.append(sv('line',{class:kl,x1:L,x2:W-R,y1:y(wert),y2:y(wert)}));
+      text(name+' '+geld(wert),{class:'marke',x:L+2,y:y(wert)-4});
+    }
+    const clip=sv('clipPath',{id:'innen'});
+    clip.append(sv('rect',{x:0,y:0,width:W-R+2,height:H-U}));
+    svg.append(clip);
+    if(pts.length){
+      svg.append(sv('polyline',{class:'w','clip-path':'url(#innen)',points:pts.map(q=>`${x(q[0]).toFixed(1)},${y(q[1]).toFixed(1)}`).join(' ')}));
+      pts.forEach((q,j)=>{
+        if(q[0]<s) return;
+        const nb=j>0?pts[j-1][1]:pts[1][1];
+        const oben=j>0?q[1]>nb:q[1]>=nb;
+        const cx=Math.min(Math.max(x(q[0]),9),W-R-4), cy=Math.min(Math.max(y(q[1])+(oben?-11:11),9),H-U-8);
+        svg.append(sv('circle',{class:'d',cx:x(q[0]),cy:y(q[1]),r:2.5}));
+        svg.append(sv('circle',{class:'nr',cx,cy,r:7.5}));
+        text(j,{class:'nrt',x:cx,y:cy+3.3,'text-anchor':'middle'});
+      });
+    }
+    const ky=y(akt);
+    svg.append(sv('line',{class:'al',x1:L,x2:W-R,y1:ky,y2:ky}));
+    svg.append(sv('rect',{class:'kbox',x:W-R+1,y:ky-8,width:R-1,height:16,rx:3}));
+    text(geld(akt),{class:'kt',x:W-R+5,y:ky+3.5});
+    const senk=sv('line',{class:'z',y1:O,y2:H-U,visibility:'hidden'});
+    const punkt=sv('circle',{class:'zp',r:4,visibility:'hidden'});
+    svg.append(senk,punkt);
+    function zeigen(i){
+      if(i==null){info.textContent='Aktueller Kurs: '+geld(akt)+' '+wae(a);return}
+      info.textContent=(tage?datum(i,{day:'2-digit',month:'2-digit',year:'numeric'})+' · ':'')+'Schlusskurs '+geld(v[i])+' '+wae(a);
+    }
+    function fahre(ev){
+      const r=svg.getBoundingClientRect(), px=(ev.clientX-r.left)/r.width*W;
+      const i=Math.round(Math.min(Math.max((px-L)/(W-L-R),0),1)*(laenge-1))+s;
+      for(const [e,attrs] of [[senk,{x1:x(i),x2:x(i)}],[punkt,{cx:x(i),cy:y(v[i])}]]){
+        for(const k in attrs) e.setAttribute(k,attrs[k]);
+        e.setAttribute('visibility','visible');
+      }
+      zeigen(i);
+    }
+    svg.addEventListener('pointerdown',fahre);
+    svg.addEventListener('pointermove',fahre);
+    flaeche.replaceChildren(svg); zeigen();
+    wahl.querySelectorAll('button').forEach(b=>b.className=b.textContent===aktiv?'an':'');
+  }
+  for(const [name] of spannen){
+    const b=el('button',name); b.type='button';
+    b.onclick=()=>{aktiv=name;male()}; wahl.append(b);
+  }
+  male();
+  return box;
+}
+function liste(){
+  const app=document.getElementById('app'); app.replaceChildren();
+  app.append(el('h1','Mein Musterdepot'));
+  app.append(el('p','Stand: '+new Date(daten.stand).toLocaleString('de-DE')));
+  for(const a of aktien()){
+    const l=el('a','','zeile'); l.href='#'+encodeURIComponent(a.symbol);
+    const mitte=el('div','');
+    const kopf=el('div','','kopf'); kopf.append(el('span',a.name),el('span',preis(a),'preis'));
+        mitte.append(kopf,ziele(a)); if(a.welle) mitte.append(el('div',a.welle,'klein')); mitte.style.flex='1';    l.append(mitte,el('span','›','pfeil'));
+    app.append(l);
+  }
+  const plus=el('a','+ Aktie hinzufügen','link'); plus.href='#neu'; app.append(plus);
+  const ab=el('a','Abmelden','link'); ab.href='#';
+  ab.onclick=ev=>{ev.preventDefault();merke('');anmelden()};
+  app.append(ab);
+}
+function feld(form, text, wert, hinweis, typ='text'){
+  const l=el('label',text), i=el('input');
+  i.type=typ; i.value=wert??''; i.placeholder=hinweis||''; i.autocomplete='off';
+  i.setAttribute('autocorrect','off'); l.append(i); form.append(l); return i;
+}
+function formular(sym){
+  const alt=sym?aktien().find(a=>a.symbol===sym):null;
+  if(sym&&!alt) return liste();
+  const app=document.getElementById('app'); app.replaceChildren();
+  const z=el('a','← Depot','zurueck'); z.href='#';
+  const form=el('form');
+  app.append(z,el('h1',alt?alt.name+' bearbeiten':'Aktie hinzufügen'),form);
+  const s=alt?null:feld(form,'Börsenkürzel (wie bei Yahoo Finance)','','z. B. AAPL');
+    const n=feld(form,'Name',alt?.name,'z. B. Apple');
+  const u=feld(form,'Ziel unten in '+(alt?.waehrung||'der Währung der Aktie')+' (freiwillig)',alt?.ziel_unten!=null?zahl(alt.ziel_unten):'');
+  const o=feld(form,'Ziel oben in '+(alt?.waehrung||'der Währung der Aktie')+' (freiwillig)',alt?.ziel_oben!=null?zahl(alt.ziel_oben):'');
+  u.inputMode=o.inputMode='decimal';
+  const t=token()?null:feld(form,'GitHub-Token (nur einmal nötig)','','github_pat_…','password');
+  form.append(el('button','Speichern'));
+  const weg=alt?el('button','Aus dem Depot entfernen','weg'):null;
+  if(weg){weg.type='button';form.append(weg)}
+  const meldung=el('p'); form.append(meldung);
+  async function los(aendern, notiz){
+    const tk=token()||t?.value.trim();
+    if(!tk){meldung.textContent=t?'Bitte den GitHub-Token einfügen.':'Bitte die Seite neu laden und den Token erneut einfügen.';return}
+    form.querySelectorAll('button').forEach(b=>b.disabled=true);
+    meldung.textContent='Wird gespeichert …';
+    try{await speichern(tk,aendern,notiz);merke(tk);location.hash=''}
+    catch(e){meldung.textContent=e.message;form.querySelectorAll('button').forEach(b=>b.disabled=false)}
+  }
+  function ziel(i){
+    const w=i.value.trim().replace(',','.');
+    if(!w) return null;
+    const x=Number(w);
+    return x>0?x:NaN;
+  }
+  form.onsubmit=ev=>{
+    ev.preventDefault();
+    const symbol=alt?alt.symbol:s.value.trim().toUpperCase(), name=n.value.trim();
+    const zu=ziel(u), zo=ziel(o);
+    if(!symbol||!name){meldung.textContent='Bitte Kürzel und Name eingeben.';return}
+    if(Number.isNaN(zu)||Number.isNaN(zo)){meldung.textContent='Ziele bitte als Zahl eingeben, z. B. 135,50.';return}
+    if(!alt&&aktien().some(a=>a.symbol===symbol)){meldung.textContent='Diese Aktie ist schon im Depot.';return}
+    const eintrag={symbol,name,ziel_oben:zo,ziel_unten:zu};
+    los(l=>l.some(a=>a.symbol===symbol)?l.map(a=>a.symbol===symbol?eintrag:a):[...l,eintrag],
+        (alt?'Geändert: ':'Neu: ')+name);
+  };
+  if(weg) weg.onclick=()=>{
+    if(confirm(alt.name+' wirklich entfernen?')) los(l=>l.filter(a=>a.symbol!==alt.symbol),'Entfernt: '+alt.name);
+  };
+}
+function vorschlaege(a){
+  const p=(a.punkte||[]).map(x=>x[1]), k=p.length-1;
+  if(!token()||k<2) return null;
+  const d=p[1]>p[0]?1:-1, w1=Math.abs(p[1]-p[0]), basis=p[k-1];
+  const laenge=k===4?Math.abs(p[3]-p[2]):w1;
+  const faktoren={2:[0.5,0.618],3:[1,1.618],4:[0.236,0.382],5:[0.618,1]}[k];
+  const richtung=k%2?d:-d;
+  const box=el('div');
+  box.append(el('h2','Mögliche Ziele für Welle '+k));
+  for(const f of faktoren){
+    const z=basis+richtung*f*laenge;
+    if(z<=0||(k%2===0&&(z-a.marke)*d<=0)) continue;
+    const erreicht=(p[k]-z)*richtung>=0;
+    box.append(el('p',z.toFixed(2).replace('.',',')+' '+wae(a)+' ('+String(f).replace('.',',')+' × Welle '+(k===4?3:1)+')'+(erreicht?', schon erreicht':'')));
+  }
+  box.append(el('p','Rechnerische Fibonacci-Marken, keine Prognose.','klein'));
+  return box;
+}
+function detail(sym){
+  const a=aktien().find(x=>x.symbol===sym);
+  if(!a) return liste();
+  const app=document.getElementById('app'); app.replaceChildren();
+  const z=el('a','← Depot','zurueck'); z.href='#';
+  const kopf=el('div','','kopf'); kopf.append(el('h1',a.name),el('span',preis(a),'preis'));
+  app.append(z,kopf,ziele(a));
+  const c=chart(a); if(c) app.append(c);
+  if(a.welle){app.append(el('h2','Wellenanalyse'),el('p',a.welle))}
+  const v=vorschlaege(a); if(v) app.append(v);
+  if(a.erklaerung){const b=el('div','','box');b.append(el('h2','KI-Erklärung'),el('p',a.erklaerung),el('p','Vom '+a.ki_datum+(a.ki_aktuell?'':' (Zählung hat sich seitdem geändert)'),'klein'));app.append(b)}
+  if(a.fehler) app.append(el('p','Letzter Abruf fehlgeschlagen. Prüfe das Börsenkürzel.'));
+  if(a.neu) app.append(el('p','Kurs und Analyse kommen mit dem nächsten Lauf. Lade die Seite in ein paar Minuten neu.'));
+  const b=el('a','Ziele bearbeiten oder Aktie entfernen','link'); b.href='#edit/'+encodeURIComponent(a.symbol); app.append(b);
+}
+function zeige(){
+  if(!daten) return;
+  const h=decodeURIComponent(location.hash.slice(1));
+  if(h==='neu') formular();
+  else if(h.startsWith('edit/')) formular(h.slice(5));
+  else h?detail(h):liste();
+  window.scrollTo(0,0);
+}
+function anmelden(hinweis){
+  daten=depot=null;
+  const app=document.getElementById('app'); app.replaceChildren();
+  const form=el('form');
+  app.append(el('h1','Mein Musterdepot'),el('p','Nur mit deinem GitHub-Token sichtbar.'),form);
+  const t=feld(form,'GitHub-Token','','github_pat_…','password');
+  form.append(el('button','Anmelden'));
+  if(hinweis) form.append(el('p',hinweis));
+  form.onsubmit=ev=>{ev.preventDefault();const w=t.value.trim();if(w){merke(w);start()}};
+}
+async function start(){
+  if(!token()) return anmelden();
+  document.getElementById('app').replaceChildren(el('p','Kurse werden geladen …'));
+  try{
+    const r=await fetch(ordner+'data.json',{cache:'no-store',headers:{Authorization:'Bearer '+token(),Accept:'application/vnd.github.raw+json'}});
+    if(r.status===401){merke('');return anmelden('Der Token ist ungültig oder abgelaufen.')}
+    if(!r.ok) return anmelden('Daten nicht abrufbar (Fehler '+r.status+'). Hat der Token Zugriff auf „'+DATEN+'“?');
+    const d=await r.json();
+    depot=lesen(await github(token())); daten=d; zeige();
+  }catch(e){anmelden(e.message)}
+}
+start();
+addEventListener('hashchange',zeige);
+</script>
+</body>
+</html>
+            
+
