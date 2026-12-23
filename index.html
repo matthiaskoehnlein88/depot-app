@@ -80,6 +80,10 @@ button.weg{color:#ff6961;background:var(--card)}
 }
 .treffer button{display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left;margin:4px 0 0;padding:12px 14px;font-weight:400;color:var(--fg);background:var(--card)}
 .treffer .klein{white-space:nowrap}
+.schild{display:inline-block;padding:4px 12px;border-radius:999px;font-size:.85rem;font-weight:600;margin-bottom:6px;background:var(--wahl);color:var(--mut)}
+.marke-vorsichtig{color:#ff9f0a}.marke-konstruktiv{color:var(--kurs)}
+.box .reihe span:last-child{text-align:right}
+.box strong{color:var(--fg)}
 </style>
 </head>
 <body>
@@ -502,6 +506,26 @@ function zweitmeinung(a){  // a in Originalwährung
   box.append(el('p','Vom '+tag(k.datum),'klein'));
   return box;
 }
+function analysebox(a){  // a in Anzeigewährung
+  const k=a.analyse; if(!k) return null;
+  const f=a.umgerechnet?kurs_eur(a.umgerechnet)/kurs_eur(a.waehrung):1;
+  const box=el('div','','box');
+  const reihe=(l,r)=>{const z=el('div','','reihe');z.append(el('span',l),el('span',r));box.append(z)};
+  box.append(el('h2','KI-Analyse'),el('span','Kurzfristig '+k.haltung,'marke-'+k.haltung+' schild'),el('p',k.einordnung));
+  box.append(el('h2','Wichtige Marken'));
+  for(const [name,x] of k.marken) reihe(name,betrag(x*f)+' '+wae(a));
+  const extra=[k.rsi!=null?'RSI '+k.rsi:null,k.sma50!=null?'50-Tage-Schnitt '+betrag(k.sma50*f):null,k.sma200!=null?'200-Tage-Schnitt '+betrag(k.sma200*f):null].filter(x=>x);
+  box.append(el('p',extra.join(' · '),'klein'));
+  if(k.faktoren.length){
+    box.append(el('h2','Was den Kurs bewegen kann'));
+    for(const [titel,text] of k.faktoren){const p=el('p');p.append(el('strong',titel+': '),document.createTextNode(text));box.append(p)}
+  }
+  box.append(el('h2','Fazit'));
+  for(const [name,t] of [['Kurzfristig',k.kurz],['Mittelfristig',k.mittel],['Langfristig',k.lang]]) if(t) reihe(name,t);
+  if(k.fazit) box.append(el('p',k.fazit));
+  box.append(el('p','Vom '+new Date(k.datum+'T12:00:00').toLocaleDateString('de-DE')+' · KI-Einschätzung, keine Anlageberatung','klein'));
+  return box;
+}
 function fundamental(a){
   const f=a.fund;
   if(!f||f.keine||!f.werte) return null;
@@ -535,7 +559,8 @@ function detail(sym){
   if(a.welle){const wb=el('div','','box');wb.append(el('h2','Wellenanalyse'),el('p',dez(a.welle)));rechts.append(wb)}
   const zm=zweitmeinung(orig); if(zm) rechts.append(zm);
   const v=vorschlaege(orig); if(v) rechts.append(v);
-  if(a.erklaerung){const b=el('div','','box');b.append(el('h2','KI-Erklärung'),el('p',a.erklaerung),el('p','Vom '+a.ki_datum+(a.ki_aktuell?'':' (Zählung hat sich seitdem geändert)'),'klein'));rechts.append(b)}
+  const an=analysebox(a); if(an) rechts.append(an);
+  if(!an&&a.erklaerung){const b=el('div','','box');b.append(el('h2','KI-Erklärung'),el('p',a.erklaerung),el('p','Vom '+a.ki_datum+(a.ki_aktuell?'':' (Zählung hat sich seitdem geändert)'),'klein'));rechts.append(b)}
   const fd=fundamental(a); if(fd) rechts.append(fd);
   if(a.fehler) rechts.append(el('p','Letzter Abruf fehlgeschlagen. Prüfe das Börsenkürzel.'));
   if(a.neu) rechts.append(el('p','Kurs und Analyse kommen mit dem nächsten Lauf. Lade die Seite in ein paar Minuten neu.'));
