@@ -78,6 +78,8 @@ button.weg{color:#ff6961;background:var(--card)}
   main.detail .spalten{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:28px;align-items:start}
   main.detail .rechts>:first-child{margin-top:0}
 }
+.treffer button{display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left;margin:4px 0 0;padding:12px 14px;font-weight:400;color:var(--fg);background:var(--card)}
+.treffer .klein{white-space:nowrap}
 </style>
 </head>
 <body>
@@ -391,6 +393,23 @@ function feld(form, text, wert, hinweis, typ='text'){
   i.type=typ; i.value=wert??''; i.placeholder=hinweis||''; i.autocomplete='off';
   i.setAttribute('autocorrect','off'); l.append(i); form.append(l); return i;
 }
+const BEKANNT=`ADS.DE Adidas|AIR.DE Airbus|ALV.DE Allianz|BAS.DE BASF|BAYN.DE Bayer|BEI.DE Beiersdorf|BMW.DE BMW|BNR.DE Brenntag|CBK.DE Commerzbank|CON.DE Continental|DTG.DE Daimler Truck|DBK.DE Deutsche Bank|DB1.DE Deutsche Börse|DHL.DE DHL Group (Deutsche Post)|DTE.DE Deutsche Telekom|EOAN.DE E.ON|FRE.DE Fresenius|FME.DE Fresenius Medical Care|HNR1.DE Hannover Rück|HEI.DE Heidelberg Materials|HEN3.DE Henkel Vz.|IFX.DE Infineon|MBG.DE Mercedes-Benz|MRK.DE Merck KGaA|MTX.DE MTU Aero Engines|MUV2.DE Münchener Rück|P911.DE Porsche AG|PAH3.DE Porsche SE|QIA.DE Qiagen|RHM.DE Rheinmetall|RWE.DE RWE|SAP.DE SAP (Frankfurt, Euro)|SRT3.DE Sartorius Vz.|SIE.DE Siemens|ENR.DE Siemens Energy|SHL.DE Siemens Healthineers|SY1.DE Symrise|VOW3.DE Volkswagen Vz.|VNA.DE Vonovia|ZAL.DE Zalando|G1A.DE GEA Group|HAG.DE Hensoldt|R3NK.DE Renk|TKA.DE Thyssenkrupp|LHA.DE Lufthansa|PUM.DE Puma|BOSS.DE Hugo Boss|EVK.DE Evonik|LXS.DE Lanxess|SDF.DE K+S|NDA.DE Aurubis|SHA0.DE Schaeffler|TUI1.DE TUI|NEM.DE Nemetschek|BC8.DE Bechtle|AIXA.DE Aixtron|NDX1.DE Nordex|HOT.DE Hochtief|KGX.DE Kion|LEG.DE LEG Immobilien|FRA.DE Fraport|AFX.DE Carl Zeiss Meditec|AAPL Apple|MSFT Microsoft|NVDA Nvidia|AMZN Amazon|GOOGL Alphabet (Google) A|META Meta (Facebook)|TSLA Tesla|AVGO Broadcom|ORCL Oracle|AMD AMD|INTC Intel|QCOM Qualcomm|MU Micron|TXN Texas Instruments|CSCO Cisco|IBM IBM|CRM Salesforce|ADBE Adobe|NOW ServiceNow|INTU Intuit|PLTR Palantir|SNOW Snowflake|CRWD CrowdStrike|PANW Palo Alto Networks|NET Cloudflare|SHOP Shopify|UBER Uber|ABNB Airbnb|NFLX Netflix|DIS Walt Disney|SPOT Spotify|PYPL PayPal|XYZ Block (Square)|COIN Coinbase|HOOD Robinhood|SMCI Super Micro Computer|ARM Arm Holdings|DELL Dell|ASML ASML (US)|TSM TSMC|BABA Alibaba|PDD PDD (Temu)|SAP SAP (New York, US-Dollar)|BRK-B Berkshire Hathaway B|JPM JPMorgan Chase|BAC Bank of America|GS Goldman Sachs|MS Morgan Stanley|V Visa|MA Mastercard|AXP American Express|BLK BlackRock|LLY Eli Lilly|UNH UnitedHealth|JNJ Johnson & Johnson|PFE Pfizer|MRK Merck & Co.|ABBV AbbVie|TMO Thermo Fisher|MRNA Moderna|NVO Novo Nordisk (US)|WMT Walmart|COST Costco|HD Home Depot|MCD McDonald's|SBUX Starbucks|NKE Nike|KO Coca-Cola|PEP PepsiCo|PG Procter & Gamble|PM Philip Morris|MO Altria|T AT&T|VZ Verizon|O Realty Income|XOM ExxonMobil|CVX Chevron|SHEL Shell (US)|BP BP (US)|NEE NextEra Energy|CCJ Cameco (Uran)|KAP.IL Kazatomprom (Uran, London)|FCX Freeport-McMoRan (Kupfer)|NEM Newmont (Gold)|B Barrick Mining (Gold)|RIO Rio Tinto (US)|BHP BHP (US)|VALE Vale|ALB Albemarle (Lithium)|MP MP Materials|GE GE Aerospace|GEV GE Vernova|CAT Caterpillar|DE Deere|BA Boeing|LMT Lockheed Martin|RTX RTX (Raytheon)|HON Honeywell|UPS UPS|F Ford|GM General Motors|RIVN Rivian|TM Toyota (US)|MC.PA LVMH|OR.PA L'Oréal|RMS.PA Hermès|TTE.PA TotalEnergies|SU.PA Schneider Electric|HO.PA Thales|ASML.AS ASML (Amsterdam, Euro)|NESN.SW Nestlé|NOVN.SW Novartis|ROG.SW Roche|UBSG.SW UBS|NOVO-B.CO Novo Nordisk (Kopenhagen)|BA.L BAE Systems|SHEL.L Shell (London)|LDO.MI Leonardo|RACE Ferrari|7203.T Toyota (Tokio)|6758.T Sony|0700.HK Tencent|1211.HK BYD|9988.HK Alibaba (Hongkong)|005930.KS Samsung Electronics|BTC-EUR Bitcoin in Euro|BTC-USD Bitcoin in US-Dollar|ETH-EUR Ethereum in Euro|ETH-USD Ethereum in US-Dollar|SOL-EUR Solana in Euro|XRP-EUR XRP (Ripple) in Euro|ADA-EUR Cardano in Euro|DOGE-EUR Dogecoin in Euro|EUNL.DE iShares MSCI World ETF|VWCE.DE Vanguard FTSE All-World ETF|SXR8.DE iShares S&P 500 ETF|EXS1.DE iShares DAX ETF`.split('|').map(t=>{const i=t.indexOf(' ');return [t.slice(0,i),t.slice(i+1)]});
+const glatt=t=>t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ae|oe|ue/g,m=>m[0]).replace(/[^a-z0-9]/g,'');
+function suche(q){
+  const g=glatt(q); if(!g) return [];
+  const rang=([k,n])=>{const s=glatt(k),m=glatt(n);return s===g?0:m.startsWith(g)?1:s.startsWith(g)?2:n.split(/[ (-]+/).some(w=>glatt(w).startsWith(g))?3:g.length>2&&m.includes(g)?4:9};
+  return BEKANNT.map(e=>[rang(e),e]).filter(x=>x[0]<9).sort((a,b)=>a[0]-b[0]).slice(0,6).map(x=>x[1]);
+}
+function vorschlagsliste(eingabe,symbolfeld,namensfeld){
+  const box=el('div','','treffer'); eingabe.parentNode.after(box);
+  eingabe.addEventListener('input',()=>{
+    box.replaceChildren(...suche(eingabe.value).map(([k,n])=>{
+      const b=el('button'); b.type='button'; b.append(el('span',n),el('span',k,'klein'));
+      b.onclick=()=>{symbolfeld.value=k;namensfeld.value=n.replace(/ \((Frankfurt|New York|Amsterdam|London|Tokio|Hongkong|Kopenhagen|US)[^)]*\)$/,'');box.replaceChildren()};
+      return b;
+    }));
+  });
+}
 function formular(sym){
   const alt=sym?aktien().find(a=>a.symbol===sym):null;
   if(sym&&!alt) return uebersicht();
@@ -398,7 +417,7 @@ function formular(sym){
   const z=el('a','← Depot','zurueck'); z.href=zum_depot();
   const form=el('form');
   app.append(z,el('h1',alt?alt.name+' bearbeiten':'Aktie hinzufügen'),form);
-  const s=alt?null:feld(form,'Börsenkürzel (wie bei Yahoo Finance)','','z. B. AAPL');
+  const s=alt?null:feld(form,'Aktie suchen (Name oder Börsenkürzel)','','z. B. Apple oder AAPL');
     const n=feld(form,'Name',alt?.name,'z. B. Apple');
   const u=feld(form,'Ziel unten in '+(alt?.waehrung||'der Währung der Aktie')+' (freiwillig)',alt?.ziel_unten!=null?zahl(alt.ziel_unten):'');
   const o=feld(form,'Ziel oben in '+(alt?.waehrung||'der Währung der Aktie')+' (freiwillig)',alt?.ziel_oben!=null?zahl(alt.ziel_oben):'');
@@ -410,6 +429,7 @@ function formular(sym){
   }
   kw.value=alt?.kaufwaehrung||'EUR';
   const kl=el('label','Kaufkurs ist angegeben in'); kl.append(kw); form.append(kl);
+  if(s){vorschlagsliste(s,s,n);vorschlagsliste(n,s,n);form.querySelector('.treffer').after(el('p','Nicht dabei? Dann das Kürzel von Yahoo Finance eintippen.','klein'))}
   u.inputMode=o.inputMode=m.inputMode=p.inputMode='decimal';
   const t=token()?null:feld(form,'GitHub-Token (nur einmal nötig)','','github_pat_…','password');
   form.append(el('button','Speichern'));
