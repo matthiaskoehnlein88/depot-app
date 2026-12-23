@@ -136,6 +136,7 @@ function el(tag, text, cls){const e=document.createElement(tag);if(text)e.textCo
 function sv(tag, attrs){const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);return e}
 function zahl(x){return x!=null?String(x).replace('.',','):'offen'}
 const wae=a=>a.waehrung??'USD';
+const dez=t=>t?.replace(/(\d+)\.(\d{2})(?![\d.])/g,'$1,$2');  // Kurse mit Komma
 function preis(a){if(a.neu) return 'wird geladen';return a.kurs!=null?a.kurs.toLocaleString('de-DE',{minimumFractionDigits:2})+' '+wae(a):'kein Kurs'}
 function ziele(a){
   const z=el('div','','klein');
@@ -319,7 +320,7 @@ function liste(){
     const l=el('a','','zeile'); l.href='#'+encodeURIComponent(a.symbol);
     const mitte=el('div','');
     const kopf=el('div','','kopf'); kopf.append(el('span',a.name),el('span',preis(a),'preis'));
-        mitte.append(kopf); const pos=position(orig); if(pos) mitte.append(pos); mitte.append(ziele(a)); if(a.welle) mitte.append(el('div',a.welle,'klein')); mitte.style.flex='1';    l.append(mitte,el('span','›','pfeil'));
+        mitte.append(kopf); const pos=position(orig); if(pos) mitte.append(pos); mitte.append(ziele(a)); if(a.welle) mitte.append(el('div',dez(a.welle),'klein')); mitte.style.flex='1';    l.append(mitte,el('span','›','pfeil'));
     app.append(l);
   }
   const plus=el('a','+ Aktie hinzufügen','link'); plus.href='#neu'; app.append(plus);
@@ -465,6 +466,22 @@ function vorschlaege(a){
   box.append(el('p','Rechnerische Fibonacci-Marken, keine Prognose.','klein'));
   return box;
 }
+function zweitmeinung(a){  // a in Originalwährung
+  const k=a.kiz;
+  if(!k||!/Alternative:|^Keine regelkonforme/.test(a.welle||'')) return null;
+  const box=el('div','','box');
+  box.append(el('h2','KI-Zählung (Zweitmeinung)'));
+  const tag=d=>new Date(d+'T12:00:00').toLocaleDateString('de-DE');
+  if(!k.ok) box.append(el('p','Die KI hat keine Zählung gefunden, die alle Regeln erfüllt.'));
+  else{
+    box.append(el('p',dez(k.welle)));
+    k.punkte.forEach(([d,x],i)=>{const z=el('div','','reihe');z.append(el('span','Punkt '+i+' · '+tag(d)),el('span',betrag(x)+' '+wae(a)));box.append(z)});
+    if(k.text) box.append(el('p',dez(k.text)));
+    box.append(el('p','Regeln vom Skript geprüft. Meldungen richten sich weiter nach der Skript-Zählung.','klein'));
+  }
+  box.append(el('p','Vom '+tag(k.datum),'klein'));
+  return box;
+}
 function fundamental(a){
   const f=a.fund;
   if(!f||f.keine||!f.werte) return null;
@@ -495,7 +512,8 @@ function detail(sym){
   app.append(z,umschalter(),spalten); links.append(kopf); const pos=position(orig); if(pos) links.append(pos); links.append(ziele(a));
   const c=chart(a); if(c) links.append(c);
   if(a.umgerechnet) links.append(el('p','Umgerechnet zum heutigen Wechselkurs. Ziele gibst du weiter in '+a.umgerechnet+' ein.','klein'));
-  if(a.welle){const wb=el('div','','box');wb.append(el('h2','Wellenanalyse'),el('p',a.welle));rechts.append(wb)}
+  if(a.welle){const wb=el('div','','box');wb.append(el('h2','Wellenanalyse'),el('p',dez(a.welle)));rechts.append(wb)}
+  const zm=zweitmeinung(orig); if(zm) rechts.append(zm);
   const v=vorschlaege(orig); if(v) rechts.append(v);
   if(a.erklaerung){const b=el('div','','box');b.append(el('h2','KI-Erklärung'),el('p',a.erklaerung),el('p','Vom '+a.ki_datum+(a.ki_aktuell?'':' (Zählung hat sich seitdem geändert)'),'klein'));rechts.append(b)}
   const fd=fundamental(a); if(fd) rechts.append(fd);
