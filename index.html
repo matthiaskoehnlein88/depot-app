@@ -19,6 +19,7 @@ a{color:inherit;text-decoration:none}
 .kopf{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
 .wert{border-top:1px solid var(--line);padding:14px 0}
 .summe{font-size:2rem;font-weight:700;font-variant-numeric:tabular-nums}
+.reihe{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);padding:7px 0;font-variant-numeric:tabular-nums}
 .preis{font-size:1.15rem;font-weight:700;font-variant-numeric:tabular-nums}
 .klein{color:var(--mut);font-size:.9rem}
 .hit{color:var(--acc);font-weight:700}
@@ -440,6 +441,25 @@ function vorschlaege(a){
   box.append(el('p','Rechnerische Fibonacci-Marken, keine Prognose.','klein'));
   return box;
 }
+function fundamental(a){
+  const f=a.fund;
+  if(!f||f.keine||!f.werte) return null;
+  const tag=d=>new Date(d+'T12:00:00').toLocaleDateString('de-DE');
+  const n=x=>x.toLocaleString('de-DE',{maximumFractionDigits:1});
+  const gross=x=>x>=1e12?n(x/1e12)+' Bio.':x>=1e9?n(x/1e9)+' Mrd.':n(x/1e6)+' Mio.';
+  const orig=a.umgerechnet||wae(a), w=f.werte, box=el('div','','box');
+  box.append(el('h2','Fundamentaldaten'));
+  for(const [name,k,form] of [['KGV','kgv',n],['KGV (erwartet)','kgv_erwartet',n],
+      ['Börsenwert','boersenwert',x=>gross(x)+' '+(orig==='GBp'?'GBP':orig)],
+      ['Umsatzwachstum','umsatzwachstum',x=>n(x)+' %'],['Gewinnwachstum','gewinnwachstum',x=>n(x)+' %'],
+      ['Gewinnmarge','marge',x=>n(x)+' %'],['Schulden / Eigenkapital','verschuldung',x=>n(x)+' %'],
+      ['Dividendenrendite','dividende',x=>n(x)+' %']]){
+    const z=el('div','','reihe'); z.append(el('span',name),el('span',w[k]==null?'keine Angabe':form(w[k]))); box.append(z);
+  }
+  box.append(el('p','Quelle: Yahoo Finance, Stand '+tag(f.stand)+(f.quartal?', letztes Quartal bis '+tag(f.quartal):''),'klein'));
+  if(f.text) box.append(el('h2','KI-Einschätzung'),el('p',f.text),el('p','Vom '+tag(f.text_datum),'klein'));
+  return box;
+}
 function detail(sym){
   const orig=aktien().find(x=>x.symbol===sym);
   if(!orig) return uebersicht();
@@ -453,6 +473,7 @@ function detail(sym){
   if(a.welle){app.append(el('h2','Wellenanalyse'),el('p',a.welle))}
   const v=vorschlaege(orig); if(v) app.append(v);
   if(a.erklaerung){const b=el('div','','box');b.append(el('h2','KI-Erklärung'),el('p',a.erklaerung),el('p','Vom '+a.ki_datum+(a.ki_aktuell?'':' (Zählung hat sich seitdem geändert)'),'klein'));app.append(b)}
+  const fd=fundamental(a); if(fd) app.append(fd);
   if(a.fehler) app.append(el('p','Letzter Abruf fehlgeschlagen. Prüfe das Börsenkürzel.'));
   if(a.neu) app.append(el('p','Kurs und Analyse kommen mit dem nächsten Lauf. Lade die Seite in ein paar Minuten neu.'));
   const b=el('a','Anzahl und Ziele bearbeiten oder Aktie entfernen','link'); b.href='#edit/'+encodeURIComponent(a.symbol); app.append(b);
