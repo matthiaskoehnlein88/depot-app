@@ -5,58 +5,60 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="apple-mobile-web-app-title" content="Depot">
 <meta name="robots" content="noindex">
+<meta name="theme-color" content="#000000">
 <title>Mein Musterdepot</title>
 <style>
-:root{color-scheme:light dark;--bg:#eef2f4;--fg:#14232d;--mut:#5b6b75;--line:#c5d0d6;--acc:#0b6e75}
-@media(prefers-color-scheme:dark){:root{--bg:#0f1b23;--fg:#e6eef2;--mut:#94a7b3;--line:#2b3e4a;--acc:#55c2c9}}
-body{margin:0;padding:24px 18px;background:var(--bg);color:var(--fg);font:16px/1.4 -apple-system,system-ui,sans-serif}
+:root{color-scheme:dark;--bg:#000;--card:#1c1c1e;--wahl:#2c2c2e;--fg:#f5f5f7;--mut:#a1a1a6;--line:#38383a;--acc:#4da3ff;--kurs:#30d158}
+html{background:var(--bg)}
+body{margin:0;padding:24px 16px 48px;background:var(--bg);color:var(--fg);font:16px/1.45 -apple-system,BlinkMacSystemFont,system-ui,sans-serif}
 main{max-width:520px;margin:auto}
-h1{font-size:1.5rem;margin:0}
-h2{font-size:1.05rem;margin:22px 0 6px}
+h1{font-size:2.1rem;line-height:1.15;letter-spacing:-.02em;margin:0 0 4px}
+h2{font-size:1.25rem;margin:0 0 8px}
 p{margin:4px 0 12px;color:var(--mut)}
 a{color:inherit;text-decoration:none}
-.zeile{display:flex;justify-content:space-between;align-items:center;gap:12px;border-top:1px solid var(--line);padding:16px 0}
+.zeile,.wert,.box{background:var(--card);border-radius:18px;margin-top:12px}
+.zeile{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:18px}
+.wert,.box{padding:18px}
+.box>:last-child{margin-bottom:0}
+.box h2:not(:first-child){margin-top:20px}
 .kopf{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
-.wert{border-top:1px solid var(--line);padding:14px 0}
-.summe{font-size:2rem;font-weight:700;font-variant-numeric:tabular-nums}
-.reihe{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);padding:7px 0;font-variant-numeric:tabular-nums}
-.preis{font-size:1.15rem;font-weight:700;font-variant-numeric:tabular-nums}
+.summe{font-size:2.6rem;font-weight:700;letter-spacing:-.02em;line-height:1.2;font-variant-numeric:tabular-nums}
+.reihe{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);padding:10px 0;font-variant-numeric:tabular-nums}
+.preis{font-size:1.25rem;font-weight:700;font-variant-numeric:tabular-nums}
 .klein{color:var(--mut);font-size:.9rem}
 .hit{color:var(--acc);font-weight:700}
 .pfeil{color:var(--mut);font-size:1.4rem}
-.zurueck{color:var(--acc);display:inline-block;margin-bottom:14px}
-.box{border-top:1px solid var(--line);padding-top:4px}
-.chart{margin-top:14px}
-.wahl{display:flex;gap:6px}
-.wahl button{margin:0;padding:6px 0;font-size:.85rem;background:transparent;color:var(--mut);border:1px solid var(--line)}
-.wahl button.an{background:var(--acc);border-color:var(--acc);color:var(--bg)}
-.info{margin-top:8px;font-size:.85rem;color:var(--mut);font-variant-numeric:tabular-nums}
+.zurueck{color:var(--acc);display:inline-block;padding:6px 0;margin-bottom:10px;font-size:1.05rem}
+.chart{margin-top:16px}
+.wahl{display:flex;gap:4px;margin:10px 0}
+.wahl button{margin:0;padding:8px 0;font-size:.85rem;background:transparent;color:var(--mut);border-radius:10px}
+.wahl button.an{background:var(--wahl);color:var(--fg)}
+.info{font-size:.85rem;color:var(--mut);font-variant-numeric:tabular-nums}
 svg{width:100%;height:auto;margin-top:4px;display:block;touch-action:pan-y;user-select:none;-webkit-user-select:none}
 svg text{font-size:10px;fill:var(--fg)}
 svg .achse{fill:var(--mut)}
 .g{stroke:var(--line);stroke-width:.6;opacity:.6}
-.f{fill:var(--acc);opacity:.08}
-.k{fill:none;stroke:var(--fg);stroke-width:1.3;stroke-linejoin:round}
+.f{fill:var(--kurs);opacity:.14}
+.k{fill:none;stroke:var(--kurs);stroke-width:1.6;stroke-linejoin:round}
 .w{fill:none;stroke:var(--acc);stroke-width:2;stroke-linejoin:round}
-.m{stroke:#d9534f;stroke-width:1;stroke-dasharray:4 3}
-.zl{stroke:#c98a12;stroke-width:1;stroke-dasharray:6 3}
+.m{stroke:#ff453a;stroke-width:1;stroke-dasharray:4 3}
+.zl{stroke:#ff9f0a;stroke-width:1;stroke-dasharray:6 3}
 .d{fill:var(--acc)}
 .nr{fill:var(--bg);stroke:var(--acc);stroke-width:1.3}
 svg .nrt{font-weight:700;fill:var(--acc)}
 svg .marke{paint-order:stroke;stroke:var(--bg);stroke-width:3px}
-.kbox{fill:var(--acc)}
-svg .kt{fill:var(--bg);font-weight:700}
+.kbox{fill:var(--kurs)}
+svg .kt{fill:#000;font-weight:700}
 .al{stroke:var(--fg);stroke-width:1;stroke-dasharray:2 3}
 .z{stroke:var(--mut);stroke-width:1}
 .zp{fill:var(--fg)}
-label{display:block;margin:12px 0;color:var(--mut)}
-select{display:block;width:100%;margin-top:4px;padding:10px;font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:8px}
-.plus{color:#1a8a4a}.minus{color:#d9534f}
+label{display:block;margin:14px 0;color:var(--mut)}
+input,select{display:block;box-sizing:border-box;width:100%;margin-top:6px;padding:12px;font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:12px}
+.plus{color:var(--kurs)}.minus{color:#ff6961}
 .gv{font-size:1.1rem;font-weight:700}
-input{display:block;box-sizing:border-box;width:100%;margin-top:4px;padding:10px;font:inherit;color:var(--fg);background:transparent;border:1px solid var(--line);border-radius:8px}
-button{width:100%;margin-top:12px;padding:12px;font:inherit;font-weight:600;color:var(--bg);background:var(--acc);border:0;border-radius:8px}
-button.weg{color:var(--acc);background:transparent;border:1px solid var(--line)}
-.link{display:block;color:var(--acc);border-top:1px solid var(--line);padding:16px 0}
+button{width:100%;margin-top:12px;padding:13px;font:inherit;font-weight:600;color:#000;background:var(--acc);border:0;border-radius:14px}
+button.weg{color:#ff6961;background:var(--card)}
+.link{display:block;text-align:center;font-weight:600;color:var(--acc);background:var(--card);border-radius:14px;padding:15px;margin-top:12px}
 </style>
 </head>
 <body>
@@ -430,7 +432,7 @@ function vorschlaege(a){
   const laenge=k===4?Math.abs(p[3]-p[2]):w1;
   const faktoren={2:[0.5,0.618],3:[1,1.618],4:[0.236,0.382],5:[0.618,1]}[k];
   const richtung=k%2?d:-d;
-  const box=el('div');
+  const box=el('div','','box');
   box.append(el('h2','Mögliche Ziele für Welle '+k));
   for(const f of faktoren){
     const z=basis+richtung*f*laenge;
@@ -470,7 +472,7 @@ function detail(sym){
   app.append(z,umschalter(),kopf); const pos=position(orig); if(pos) app.append(pos); app.append(ziele(a));
   const c=chart(a); if(c) app.append(c);
   if(a.umgerechnet) app.append(el('p','Umgerechnet zum heutigen Wechselkurs. Ziele gibst du weiter in '+a.umgerechnet+' ein.','klein'));
-  if(a.welle){app.append(el('h2','Wellenanalyse'),el('p',a.welle))}
+  if(a.welle){const wb=el('div','','box');wb.append(el('h2','Wellenanalyse'),el('p',a.welle));app.append(wb)}
   const v=vorschlaege(orig); if(v) app.append(v);
   if(a.erklaerung){const b=el('div','','box');b.append(el('h2','KI-Erklärung'),el('p',a.erklaerung),el('p','Vom '+a.ki_datum+(a.ki_aktuell?'':' (Zählung hat sich seitdem geändert)'),'klein'));app.append(b)}
   const fd=fundamental(a); if(fd) app.append(fd);
