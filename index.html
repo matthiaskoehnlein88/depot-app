@@ -59,6 +59,25 @@ input,select{display:block;box-sizing:border-box;width:100%;margin-top:6px;paddi
 button{width:100%;margin-top:12px;padding:13px;font:inherit;font-weight:600;color:#000;background:var(--acc);border:0;border-radius:14px}
 button.weg{color:#ff6961;background:var(--card)}
 .link{display:block;text-align:center;font-weight:600;color:var(--acc);background:var(--card);border-radius:14px;padding:15px;margin-top:12px}
+@media(hover:hover){a.zeile:hover,.link:hover{background:var(--wahl)}button{cursor:pointer}}
+@media(min-width:700px){
+  body{padding:40px 32px 64px}
+  main{max-width:760px}
+  main.form{max-width:520px}
+  main.raster{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-content:start}
+  main.raster>*{grid-column:1/-1;margin:0}
+  main.raster>.zeile,main.raster>.link{grid-column:auto}
+  main.raster>.zeile{align-items:center}
+  main.raster>.link{display:flex;align-items:center;justify-content:center}
+  main.raster>.zurueck{justify-self:start}
+  main.raster>.wahl{width:100%;max-width:420px}
+  main.detail>.wahl{max-width:420px}
+}
+@media(min-width:1000px){
+  main{max-width:1120px}
+  main.detail .spalten{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:28px;align-items:start}
+  main.detail .rechts>:first-child{margin-top:0}
+}
 </style>
 </head>
 <body>
@@ -140,7 +159,7 @@ function chart(a){
   let aktiv=(spannen.find(s=>s[1]>=noetig)||spannen[3])[0];
   function male(){
     const laenge=Math.min(spannen.find(s=>s[0]===aktiv)[1],n), s=n-laenge;
-    const W=360,H=280,L=2,R=48,O=14,U=22;
+    const W=Math.max(360,Math.round(flaeche.clientWidth/1.15)),H=Math.round(Math.min(Math.max(W*0.62,280),420)),L=2,R=48,O=14,U=22;
     const teil=v.slice(s);
     const akt=a.kurs!=null?a.kurs:v[n-1];
     let mn=Math.min(akt,...teil), mx=Math.max(akt,...teil);
@@ -209,6 +228,7 @@ function chart(a){
     }
     svg.addEventListener('pointerdown',fahre);
     svg.addEventListener('pointermove',fahre);
+    svg.addEventListener('pointerleave',ev=>{if(ev.pointerType!=='mouse') return;senk.setAttribute('visibility','hidden');punkt.setAttribute('visibility','hidden');zeigen()});
     flaeche.replaceChildren(svg); zeigen();
     wahl.querySelectorAll('button').forEach(b=>b.className=b.textContent===aktiv?'an':'');
   }
@@ -217,6 +237,8 @@ function chart(a){
     b.onclick=()=>{aktiv=name;male()}; wahl.append(b);
   }
   male();
+  let breite=0;  // neu zeichnen, wenn sich die Breite ändert (Drehen, Fenstergröße)
+  new ResizeObserver(()=>{const b=flaeche.clientWidth;if(b&&b!==breite){breite=b;male()}}).observe(flaeche);
   return box;
 }
 const betrag=x=>x.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -287,7 +309,7 @@ function depotwert(){
   return box;
 }
 function liste(){
-  const app=document.getElementById('app'); app.replaceChildren();
+  const app=document.getElementById('app'); app.replaceChildren(); app.className='raster';
   const alle=el('a','← Alle Depots','zurueck'); alle.href='#';
   app.append(alle,el('h1',aktuell().name));
   app.append(el('p','Stand: '+new Date(daten.stand).toLocaleString('de-DE')));
@@ -305,7 +327,7 @@ function liste(){
 }
 const zum_depot=()=>'#depot/'+aktuell().id;
 function uebersicht(){
-  const app=document.getElementById('app'); app.replaceChildren();
+  const app=document.getElementById('app'); app.replaceChildren(); app.className='raster';
   app.append(el('h1','Meine Musterdepots'),el('p','Stand: '+new Date(daten.stand).toLocaleString('de-DE')));
   const [z,r]=summen_in();
   for(const d of depots){
@@ -326,7 +348,7 @@ function uebersicht(){
 }
 function depotformular(neu){
   const d=aktuell();
-  const app=document.getElementById('app'); app.replaceChildren();
+  const app=document.getElementById('app'); app.replaceChildren(); app.className='form';
   const z=el('a','← Zurück','zurueck'); z.href=neu?'#':zum_depot();
   const form=el('form');
   app.append(z,el('h1',neu?'Neues Depot':'Depot bearbeiten'),form);
@@ -371,7 +393,7 @@ function feld(form, text, wert, hinweis, typ='text'){
 function formular(sym){
   const alt=sym?aktien().find(a=>a.symbol===sym):null;
   if(sym&&!alt) return uebersicht();
-  const app=document.getElementById('app'); app.replaceChildren();
+  const app=document.getElementById('app'); app.replaceChildren(); app.className='form';
   const z=el('a','← Depot','zurueck'); z.href=zum_depot();
   const form=el('form');
   app.append(z,el('h1',alt?alt.name+' bearbeiten':'Aktie hinzufügen'),form);
@@ -466,19 +488,20 @@ function detail(sym){
   const orig=aktien().find(x=>x.symbol===sym);
   if(!orig) return uebersicht();
   const a=zeigbar(orig);
-  const app=document.getElementById('app'); app.replaceChildren();
+  const app=document.getElementById('app'); app.replaceChildren(); app.className='detail';
   const z=el('a','← Depot','zurueck'); z.href=zum_depot();
   const kopf=el('div','','kopf'); kopf.append(el('h1',a.name),el('span',preis(a),'preis'));
-  app.append(z,umschalter(),kopf); const pos=position(orig); if(pos) app.append(pos); app.append(ziele(a));
-  const c=chart(a); if(c) app.append(c);
-  if(a.umgerechnet) app.append(el('p','Umgerechnet zum heutigen Wechselkurs. Ziele gibst du weiter in '+a.umgerechnet+' ein.','klein'));
-  if(a.welle){const wb=el('div','','box');wb.append(el('h2','Wellenanalyse'),el('p',a.welle));app.append(wb)}
-  const v=vorschlaege(orig); if(v) app.append(v);
-  if(a.erklaerung){const b=el('div','','box');b.append(el('h2','KI-Erklärung'),el('p',a.erklaerung),el('p','Vom '+a.ki_datum+(a.ki_aktuell?'':' (Zählung hat sich seitdem geändert)'),'klein'));app.append(b)}
-  const fd=fundamental(a); if(fd) app.append(fd);
-  if(a.fehler) app.append(el('p','Letzter Abruf fehlgeschlagen. Prüfe das Börsenkürzel.'));
-  if(a.neu) app.append(el('p','Kurs und Analyse kommen mit dem nächsten Lauf. Lade die Seite in ein paar Minuten neu.'));
-  const b=el('a','Anzahl und Ziele bearbeiten oder Aktie entfernen','link'); b.href='#edit/'+encodeURIComponent(a.symbol); app.append(b);
+  const links=el('div'), rechts=el('div','','rechts'), spalten=el('div','','spalten'); spalten.append(links,rechts);
+  app.append(z,umschalter(),spalten); links.append(kopf); const pos=position(orig); if(pos) links.append(pos); links.append(ziele(a));
+  const c=chart(a); if(c) links.append(c);
+  if(a.umgerechnet) links.append(el('p','Umgerechnet zum heutigen Wechselkurs. Ziele gibst du weiter in '+a.umgerechnet+' ein.','klein'));
+  if(a.welle){const wb=el('div','','box');wb.append(el('h2','Wellenanalyse'),el('p',a.welle));rechts.append(wb)}
+  const v=vorschlaege(orig); if(v) rechts.append(v);
+  if(a.erklaerung){const b=el('div','','box');b.append(el('h2','KI-Erklärung'),el('p',a.erklaerung),el('p','Vom '+a.ki_datum+(a.ki_aktuell?'':' (Zählung hat sich seitdem geändert)'),'klein'));rechts.append(b)}
+  const fd=fundamental(a); if(fd) rechts.append(fd);
+  if(a.fehler) rechts.append(el('p','Letzter Abruf fehlgeschlagen. Prüfe das Börsenkürzel.'));
+  if(a.neu) rechts.append(el('p','Kurs und Analyse kommen mit dem nächsten Lauf. Lade die Seite in ein paar Minuten neu.'));
+  const b=el('a','Anzahl und Ziele bearbeiten oder Aktie entfernen','link'); b.href='#edit/'+encodeURIComponent(a.symbol); rechts.append(b);
 }
 function zeige(){
   if(!daten) return;
@@ -493,7 +516,7 @@ function zeige(){
 }
 function anmelden(hinweis){
   daten=depot=null;
-  const app=document.getElementById('app'); app.replaceChildren();
+  const app=document.getElementById('app'); app.replaceChildren(); app.className='form';
   const form=el('form');
   app.append(el('h1','Mein Musterdepot'),el('p','Nur mit deinem GitHub-Token sichtbar.'),form);
   const t=feld(form,'GitHub-Token','','github_pat_…','password');
@@ -503,7 +526,7 @@ function anmelden(hinweis){
 }
 async function start(){
   if(!token()) return anmelden();
-  document.getElementById('app').replaceChildren(el('p','Kurse werden geladen …'));
+  const app=document.getElementById('app'); app.className=''; app.replaceChildren(el('p','Kurse werden geladen …'));
   try{
     const r=await fetch(ordner+'data.json',{cache:'no-store',headers:{Authorization:'Bearer '+token(),Accept:'application/vnd.github.raw+json'}});
     if(r.status===401){merke('');return anmelden('Der Token ist ungültig oder abgelaufen.')}
