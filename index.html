@@ -19,6 +19,10 @@ a{color:inherit;text-decoration:none}
 .kopf{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
 .wert{border-top:1px solid var(--line);padding:14px 0}
 .summe{font-size:2rem;font-weight:700;font-variant-numeric:tabular-nums}
+.depots{display:flex;gap:8px;overflow-x:auto;margin-bottom:16px;align-items:center}
+.depots button{width:auto;flex:none;margin:0;padding:8px 14px;background:transparent;color:var(--mut);border:1px solid var(--line);border-radius:999px}
+.depots button.an{background:var(--acc);border-color:var(--acc);color:var(--bg)}
+.depots a{flex:none;color:var(--acc);padding:8px 4px}
 .preis{font-size:1.15rem;font-weight:700;font-variant-numeric:tabular-nums}
 .klein{color:var(--mut);font-size:.9rem}
 .hit{color:var(--acc);font-weight:700}
@@ -85,11 +89,29 @@ async function speichern(t, aendern, notiz){
   await github(t,{method:'PUT',body:JSON.stringify({message:notiz,content:packen(text),sha:f.sha})});
   depot=neu;
 }
+const STANDARD=[{id:'',name:'Mein Musterdepot'}];
+let depots=STANDARD, gewaehlt=lies_wahl();
+function lies_wahl(){try{return localStorage.getItem('musterdepot')||''}catch(e){return ''}}
+function waehle(id){gewaehlt=id;try{localStorage.setItem('musterdepot',id)}catch(e){}}
+const aktuell=()=>depots.find(d=>d.id===gewaehlt)||depots[0];
+const im_depot=a=>(a.depot||'')===aktuell().id;
+async function datei_depots(t,aendern){  // depots.json lesen, mit aendern auch schreiben
+  const kopf={Authorization:'Bearer '+t,Accept:'application/vnd.github+json'};
+  const r=await fetch(ordner+'depots.json',{cache:'no-store',headers:kopf});
+  if(!r.ok&&r.status!==404) throw new Error('GitHub-Fehler '+r.status+'. Bitte noch einmal versuchen.');
+  const f=r.ok?await r.json():null, alt=f?lesen(f):STANDARD;
+  if(!aendern) return alt;
+  const neu=aendern(alt);
+  const w=await fetch(ordner+'depots.json',{method:'PUT',headers:kopf,
+    body:JSON.stringify({message:'Depots geändert',content:packen(JSON.stringify(neu)),sha:f?.sha})});
+  if(!w.ok) throw new Error('Speichern fehlgeschlagen (Fehler '+w.status+').');
+  return neu;
+}
 function aktien(){
   if(!depot) return daten.aktien;
-  return depot.map(d=>{
+  return depot.filter(im_depot).map(d=>{
     const a=daten.aktien.find(x=>x.symbol===d.symbol);
-    return a?{...a,name:d.name,ziel_oben:d.ziel_oben,ziel_unten:d.ziel_unten,anzahl:d.anzahl,kaufkurs:d.kaufkurs,kaufwaehrung:d.kaufwaehrung}:{...d,neu:true};
+    return a?{...a,name:d.name,ziel_oben:d.ziel_oben,ziel_unten:d.ziel_unten,anzahl:d.anzahl,kaufkurs:d.kaufkurs,kaufwaehrung:d.kaufwaehrung,depot:d.depot}:{...d,neu:true};
   });
 }
 function el(tag, text, cls){const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e}
@@ -267,7 +289,7 @@ function depotwert(){
 }
 function liste(){
   const app=document.getElementById('app'); app.replaceChildren();
-  app.append(el('h1','Mein Musterdepot'));
+  app.append(depotleiste(),el('h1',aktuell().name));
   app.append(el('p','Stand: '+new Date(daten.stand).toLocaleString('de-DE')));
   app.append(umschalter(),depotwert());
   for(const orig of aktien()){
@@ -279,9 +301,58 @@ function liste(){
     app.append(l);
   }
   const plus=el('a','+ Aktie hinzufügen','link'); plus.href='#neu'; app.append(plus);
+  const um=el('a','Depot umbenennen oder löschen','link'); um.href='#depot-edit'; app.append(um);
   const ab=el('a','Abmelden','link'); ab.href='#';
   ab.onclick=ev=>{ev.preventDefault();merke('');anmelden()};
   app.append(ab);
+}
+function depotleiste(){
+  const box=el('div','','depots');
+  for(const d of depots){
+    const b=el('button',d.name,d.id===aktuell().id?'an':''); b.type='button';
+    b.onclick=()=>{waehle(d.id);zeige()}; box.append(b);
+  }
+  const n=el('a','+ Neues Depot'); n.href='#depot-neu'; box.append(n);
+  return box;
+}
+function depotformular(neu){
+  const d=aktuell();
+  const app=document.getElementById('app'); app.replaceChildren();
+  const z=el('a','← Zurück','zurueck'); z.href='#';
+  const form=el('form');
+  app.append(z,el('h1',neu?'Neues Depot':'Depot bearbeiten'),form);
+  const n=feld(form,'Name des Depots',neu?'':d.name,'z. B. Tech-Werte');
+  n.maxLength=30;
+  form.append(el('button','Speichern'));
+  const weg=!neu&&depots.length>1?el('button','Depot löschen','weg'):null;
+  if(weg){weg.type='button';form.append(weg)}
+  const meldung=el('p'); form.append(meldung);
+  async function los(tun){
+    form.querySelectorAll('button').forEach(b=>b.disabled=true);
+    meldung.textContent='Wird gespeichert …';
+    try{await tun();location.hash=''}
+    catch(e){meldung.textContent=e.message;form.querySelectorAll('button').forEach(b=>b.disabled=false)}
+  }
+  form.onsubmit=ev=>{
+    ev.preventDefault();
+    const name=n.value.trim();
+    if(!name){meldung.textContent='Bitte einen Namen eingeben.';return}
+    if(depots.some(x=>x.name.toLowerCase()===name.toLowerCase()&&(neu||x.id!==d.id))){meldung.textContent='Diesen Namen gibt es schon.';return}
+    const id=neu?Date.now().toString(36):d.id;
+    los(async()=>{
+      depots=await datei_depots(token(),l=>neu?[...l,{id,name}]:l.map(x=>x.id===id?{id,name}:x));
+      waehle(id);
+    });
+  };
+  if(weg) weg.onclick=()=>{
+    const anzahl=aktien().length;
+    if(!confirm('Depot „'+d.name+'“'+(anzahl?' mit '+anzahl+' Aktien':'')+' wirklich löschen?')) return;
+    los(async()=>{
+      if(anzahl) await speichern(token(),l=>l.filter(a=>(a.depot||'')!==d.id),'Depot gelöscht: '+d.name);
+      depots=await datei_depots(token(),l=>l.filter(x=>x.id!==d.id));
+      waehle(depots[0].id);
+    });
+  };
 }
 function feld(form, text, wert, hinweis, typ='text'){
   const l=el('label',text), i=el('input');
@@ -334,15 +405,15 @@ function formular(sym){
     const zu=ziel(u), zo=ziel(o), anzahl=ziel(m), kaufkurs=ziel(p);
     if(!symbol||!name){meldung.textContent='Bitte Kürzel und Name eingeben.';return}
     if(Number.isNaN(zu)||Number.isNaN(zo)){meldung.textContent='Ziele bitte als Zahl eingeben, z. B. 135,50.';return}
-    if(!alt&&aktien().some(a=>a.symbol===symbol)){meldung.textContent='Diese Aktie ist schon im Depot.';return}
+    if(!alt&&aktien().some(a=>a.symbol===symbol)){meldung.textContent='Diese Aktie ist schon in diesem Depot.';return}
     if(Number.isNaN(anzahl)){meldung.textContent='Anzahl bitte als Zahl größer 0 eingeben oder leer lassen.';return}
     if(Number.isNaN(kaufkurs)){meldung.textContent='Kaufkurs bitte als Zahl eingeben oder leer lassen.';return}
-    const eintrag={symbol,name,ziel_oben:zo,ziel_unten:zu,anzahl,kaufkurs,kaufwaehrung:kw.value};
-    los(l=>l.some(a=>a.symbol===symbol)?l.map(a=>a.symbol===symbol?eintrag:a):[...l,eintrag],
+    const eintrag={symbol,depot:aktuell().id,name,ziel_oben:zo,ziel_unten:zu,anzahl,kaufkurs,kaufwaehrung:kw.value};
+    los(l=>l.some(a=>a.symbol===symbol&&im_depot(a))?l.map(a=>a.symbol===symbol&&im_depot(a)?eintrag:a):[...l,eintrag],
         (alt?'Geändert: ':'Neu: ')+name);
   };
   if(weg) weg.onclick=()=>{
-    if(confirm(alt.name+' wirklich entfernen?')) los(l=>l.filter(a=>a.symbol!==alt.symbol),'Entfernt: '+alt.name);
+    if(confirm(alt.name+' wirklich entfernen?')) los(l=>l.filter(a=>!(a.symbol===alt.symbol&&im_depot(a))),'Entfernt: '+alt.name);
   };
 }
 function vorschlaege(a){
@@ -384,6 +455,8 @@ function zeige(){
   if(!daten) return;
   const h=decodeURIComponent(location.hash.slice(1));
   if(h==='neu') formular();
+  else if(h==='depot-neu') depotformular(true);
+  else if(h==='depot-edit') depotformular(false);
   else if(h.startsWith('edit/')) formular(h.slice(5));
   else h?detail(h):liste();
   window.scrollTo(0,0);
@@ -406,7 +479,7 @@ async function start(){
     if(r.status===401){merke('');return anmelden('Der Token ist ungültig oder abgelaufen.')}
     if(!r.ok) return anmelden('Daten nicht abrufbar (Fehler '+r.status+'). Hat der Token Zugriff auf „'+DATEN+'“?');
     const d=await r.json();
-    depot=lesen(await github(token())); daten=d; zeige();
+    depot=lesen(await github(token())); depots=await datei_depots(token()); daten=d; zeige();
   }catch(e){anmelden(e.message)}
 }
 start();
