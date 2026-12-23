@@ -49,6 +49,9 @@ svg .kt{fill:var(--bg);font-weight:700}
 .z{stroke:var(--mut);stroke-width:1}
 .zp{fill:var(--fg)}
 label{display:block;margin:12px 0;color:var(--mut)}
+select{display:block;width:100%;margin-top:4px;padding:10px;font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:8px}
+.plus{color:#1a8a4a}.minus{color:#d9534f}
+.gv{font-size:1.1rem;font-weight:700}
 input{display:block;box-sizing:border-box;width:100%;margin-top:4px;padding:10px;font:inherit;color:var(--fg);background:transparent;border:1px solid var(--line);border-radius:8px}
 button{width:100%;margin-top:12px;padding:12px;font:inherit;font-weight:600;color:var(--bg);background:var(--acc);border:0;border-radius:8px}
 button.weg{color:var(--acc);background:transparent;border:1px solid var(--line)}
@@ -86,7 +89,7 @@ function aktien(){
   if(!depot) return daten.aktien;
   return depot.map(d=>{
     const a=daten.aktien.find(x=>x.symbol===d.symbol);
-    return a?{...a,name:d.name,ziel_oben:d.ziel_oben,ziel_unten:d.ziel_unten,anzahl:d.anzahl}:{...d,neu:true};
+    return a?{...a,name:d.name,ziel_oben:d.ziel_oben,ziel_unten:d.ziel_unten,anzahl:d.anzahl,kaufkurs:d.kaufkurs,kaufwaehrung:d.kaufwaehrung}:{...d,neu:true};
   });
 }
 function el(tag, text, cls){const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e}
@@ -201,20 +204,64 @@ function inEuro(a){
   const r=a.waehrung==='EUR'?1:daten.kurse_eur?.[wae(a)];
   return a.anzahl>0&&a.kurs!=null&&r?a.anzahl*a.kurs*r:null;
 }
-function position(a){
+function lies(k,s){try{return localStorage.getItem(k)||s}catch(e){return s}}
+let ansicht=lies('ansicht','orig');  // orig, EUR oder USD
+const kurs_eur=w=>w==='EUR'?1:daten.kurse_eur?.[w];
+const rund=x=>x==null?x:+x.toFixed(Math.abs(x)<1?4:2);
+function zeigbar(a){  // nur für die Anzeige umrechnen
+  const von=wae(a);
+  if(ansicht==='orig'||von===ansicht) return a;
+  const f=kurs_eur(von)/kurs_eur(ansicht);
+  if(!f) return a;
+  const um=x=>x==null?x:rund(x*f);
+  return {...a,waehrung:ansicht,umgerechnet:von,kurs:um(a.kurs),marke:um(a.marke),
+    ziel_oben:um(a.ziel_oben),ziel_unten:um(a.ziel_unten),
+    verlauf:a.verlauf?.map(um),punkte:a.punkte?.map(p=>[p[0],um(p[1])]),
+    welle:a.welle?.replace(/(\d+\.\d+) ([A-Za-z]{3})\b/g,(m,n,c)=>c===von?um(+n).toFixed(2)+' '+ansicht:m)};
+}
+const summen_in=()=>ansicht==='USD'&&daten.kurse_eur?.USD?['$',daten.kurse_eur.USD]:['€',1];
+function gewinn(a){  // in Euro
+  const wert=inEuro(a), r=kurs_eur(a.kaufwaehrung==='EUR'?'EUR':wae(a));
+  if(wert==null||!(a.kaufkurs>0)||!r) return null;
+  const kauf=a.anzahl*a.kaufkurs*r;
+  return {wert:wert-kauf,kauf};
+}
+function gewinnzeile(g,cls){
+  const [z,r]=summen_in(), v=g.wert>=0?'+':'−';
+  return el('div',v+betrag(Math.abs(g.wert)/r)+' '+z+' ('+v+betrag(Math.abs(g.wert)/g.kauf*100)+' %)',cls+(g.wert>=0?' plus':' minus'));
+}
+function position(a){  // a in Originalwährung
   if(!(a.anzahl>0)) return null;
+  const s=zeigbar(a), box=el('div');
   let t=stueck(a.anzahl)+' Stück';
-  if(a.kurs!=null) t+=' · '+betrag(a.anzahl*a.kurs)+' '+wae(a);
+  if(s.kurs!=null) t+=' · '+betrag(a.anzahl*s.kurs)+' '+wae(s);
   const e=inEuro(a);
-  if(e!=null&&wae(a)!=='EUR') t+=' (≈ '+betrag(e)+' €)';
-  return el('div',t,'klein');
+  if(ansicht==='orig'&&e!=null&&wae(a)!=='EUR') t+=' (≈ '+betrag(e)+' €)';
+  box.append(el('div',t,'klein'));
+  const g=gewinn(a); if(g) box.append(gewinnzeile(g,'klein'));
+  return box;
+}
+function umschalter(){
+  const box=el('div','','wahl');
+  for(const [wert,name] of [['orig','Original'],['EUR','Euro'],['USD','US-Dollar']]){
+    const b=el('button',name,ansicht===wert?'an':''); b.type='button';
+    b.onclick=()=>{ansicht=wert;try{localStorage.setItem('ansicht',wert)}catch(e){}zeige()};
+    box.append(b);
+  }
+  return box;
 }
 function depotwert(){
   const mit=aktien().filter(a=>a.anzahl>0);
   const box=el('div','','wert');
   if(!mit.length){box.append(el('p','Trage bei einer Aktie die Anzahl ein, um den Depotwert zu sehen.'));return box}
+  const [z,r]=summen_in();
   const da=mit.filter(a=>inEuro(a)!=null), ohne=mit.filter(a=>inEuro(a)==null);
-  box.append(el('div','Depotwert','klein'),el('div',da.length?betrag(da.reduce((s,a)=>s+inEuro(a),0))+' €':'wird berechnet','summe'));
+  box.append(el('div','Depotwert','klein'),el('div',da.length?betrag(da.reduce((s,a)=>s+inEuro(a),0)/r)+' '+z:'wird berechnet','summe'));
+  const g=mit.map(gewinn).filter(x=>x);
+  if(g.length){
+    box.append(gewinnzeile(g.reduce((s,x)=>({wert:s.wert+x.wert,kauf:s.kauf+x.kauf}),{wert:0,kauf:0}),'gv'));
+    box.append(el('div','Gewinn/Verlust '+(g.length<mit.length?'nur für '+g.length+' von '+mit.length+' Positionen, ':'')+'ohne Gebühren und Steuern','klein'));
+  }
   if(ohne.length) box.append(el('p','Noch nicht enthalten: '+ohne.map(a=>a.name).join(', ')+' (Kurs oder Wechselkurs fehlt).','klein'));
   return box;
 }
@@ -222,12 +269,13 @@ function liste(){
   const app=document.getElementById('app'); app.replaceChildren();
   app.append(el('h1','Mein Musterdepot'));
   app.append(el('p','Stand: '+new Date(daten.stand).toLocaleString('de-DE')));
-  app.append(depotwert());
-  for(const a of aktien()){
+  app.append(umschalter(),depotwert());
+  for(const orig of aktien()){
+    const a=zeigbar(orig);
     const l=el('a','','zeile'); l.href='#'+encodeURIComponent(a.symbol);
     const mitte=el('div','');
     const kopf=el('div','','kopf'); kopf.append(el('span',a.name),el('span',preis(a),'preis'));
-        mitte.append(kopf); const pos=position(a); if(pos) mitte.append(pos); mitte.append(ziele(a)); if(a.welle) mitte.append(el('div',a.welle,'klein')); mitte.style.flex='1';    l.append(mitte,el('span','›','pfeil'));
+        mitte.append(kopf); const pos=position(orig); if(pos) mitte.append(pos); mitte.append(ziele(a)); if(a.welle) mitte.append(el('div',a.welle,'klein')); mitte.style.flex='1';    l.append(mitte,el('span','›','pfeil'));
     app.append(l);
   }
   const plus=el('a','+ Aktie hinzufügen','link'); plus.href='#neu'; app.append(plus);
@@ -252,7 +300,14 @@ function formular(sym){
   const u=feld(form,'Ziel unten in '+(alt?.waehrung||'der Währung der Aktie')+' (freiwillig)',alt?.ziel_unten!=null?zahl(alt.ziel_unten):'');
   const o=feld(form,'Ziel oben in '+(alt?.waehrung||'der Währung der Aktie')+' (freiwillig)',alt?.ziel_oben!=null?zahl(alt.ziel_oben):'');
   const m=feld(form,'Anzahl Stück (freiwillig)',alt?.anzahl!=null?stueck(alt.anzahl):'');
-  u.inputMode=o.inputMode=m.inputMode='decimal';
+  const p=feld(form,'Kaufkurs je Stück (freiwillig)',alt?.kaufkurs!=null?zahl(alt.kaufkurs):'');
+  const kw=el('select');
+  for(const [wert,name] of [['EUR','Euro'],['orig','Währung der Aktie'+(alt?.waehrung?' ('+alt.waehrung+')':'')]]){
+    const op=el('option',name); op.value=wert; kw.append(op);
+  }
+  kw.value=alt?.kaufwaehrung||'EUR';
+  const kl=el('label','Kaufkurs ist angegeben in'); kl.append(kw); form.append(kl);
+  u.inputMode=o.inputMode=m.inputMode=p.inputMode='decimal';
   const t=token()?null:feld(form,'GitHub-Token (nur einmal nötig)','','github_pat_…','password');
   form.append(el('button','Speichern'));
   const weg=alt?el('button','Aus dem Depot entfernen','weg'):null;
@@ -276,12 +331,13 @@ function formular(sym){
   form.onsubmit=ev=>{
     ev.preventDefault();
     const symbol=alt?alt.symbol:s.value.trim().toUpperCase(), name=n.value.trim();
-    const zu=ziel(u), zo=ziel(o), anzahl=ziel(m);
+    const zu=ziel(u), zo=ziel(o), anzahl=ziel(m), kaufkurs=ziel(p);
     if(!symbol||!name){meldung.textContent='Bitte Kürzel und Name eingeben.';return}
     if(Number.isNaN(zu)||Number.isNaN(zo)){meldung.textContent='Ziele bitte als Zahl eingeben, z. B. 135,50.';return}
     if(!alt&&aktien().some(a=>a.symbol===symbol)){meldung.textContent='Diese Aktie ist schon im Depot.';return}
     if(Number.isNaN(anzahl)){meldung.textContent='Anzahl bitte als Zahl größer 0 eingeben oder leer lassen.';return}
-    const eintrag={symbol,name,ziel_oben:zo,ziel_unten:zu,anzahl};
+    if(Number.isNaN(kaufkurs)){meldung.textContent='Kaufkurs bitte als Zahl eingeben oder leer lassen.';return}
+    const eintrag={symbol,name,ziel_oben:zo,ziel_unten:zu,anzahl,kaufkurs,kaufwaehrung:kw.value};
     los(l=>l.some(a=>a.symbol===symbol)?l.map(a=>a.symbol===symbol?eintrag:a):[...l,eintrag],
         (alt?'Geändert: ':'Neu: ')+name);
   };
@@ -308,15 +364,17 @@ function vorschlaege(a){
   return box;
 }
 function detail(sym){
-  const a=aktien().find(x=>x.symbol===sym);
-  if(!a) return liste();
+  const orig=aktien().find(x=>x.symbol===sym);
+  if(!orig) return liste();
+  const a=zeigbar(orig);
   const app=document.getElementById('app'); app.replaceChildren();
   const z=el('a','← Depot','zurueck'); z.href='#';
   const kopf=el('div','','kopf'); kopf.append(el('h1',a.name),el('span',preis(a),'preis'));
-  app.append(z,kopf); const pos=position(a); if(pos) app.append(pos); app.append(ziele(a));
+  app.append(z,umschalter(),kopf); const pos=position(orig); if(pos) app.append(pos); app.append(ziele(a));
   const c=chart(a); if(c) app.append(c);
+  if(a.umgerechnet) app.append(el('p','Umgerechnet zum heutigen Wechselkurs. Ziele gibst du weiter in '+a.umgerechnet+' ein.','klein'));
   if(a.welle){app.append(el('h2','Wellenanalyse'),el('p',a.welle))}
-  const v=vorschlaege(a); if(v) app.append(v);
+  const v=vorschlaege(orig); if(v) app.append(v);
   if(a.erklaerung){const b=el('div','','box');b.append(el('h2','KI-Erklärung'),el('p',a.erklaerung),el('p','Vom '+a.ki_datum+(a.ki_aktuell?'':' (Zählung hat sich seitdem geändert)'),'klein'));app.append(b)}
   if(a.fehler) app.append(el('p','Letzter Abruf fehlgeschlagen. Prüfe das Börsenkürzel.'));
   if(a.neu) app.append(el('p','Kurs und Analyse kommen mit dem nächsten Lauf. Lade die Seite in ein paar Minuten neu.'));
