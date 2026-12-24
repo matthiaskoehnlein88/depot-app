@@ -161,6 +161,7 @@ input.neu{border-color:var(--acc)}
 .urteil{color:var(--fg);font-weight:600}
 :focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .kopfleiste{display:flex;justify-content:space-between}
+summary{font-size:1.25rem;font-weight:700;cursor:pointer}
 </style>
 </head>
 <body>
@@ -584,6 +585,7 @@ function uebersicht(){
     if(g.length){const gz=gewinnzeile(summe(g),'klein');gz.append(el('span',' seit Kauf','grau'));mitte.append(gz)}
     l.append(mitte,el('span','›','pfeil')); app.append(l);
   }
+  const tq=el('a','Trefferquote der Prognosen','link'); tq.href='#trefferquote'; app.append(tq);
   const n=el('a','+ Neues Depot','link'); n.href='#depot-neu'; app.append(n);
   const ab=el('a','Abmelden','link'); ab.href='#';
   ab.onclick=ev=>{ev.preventDefault();merke('');anmelden()};
@@ -805,11 +807,66 @@ function detail(sym){
   if(a.neu) rechts.append(el('p','Kurs und Analyse kommen mit dem nächsten Lauf. Lade die Seite in ein paar Minuten neu.'));
   const b=el('a','Anzahl und Ziele bearbeiten oder Aktie entfernen','link'); b.href='#edit/'+encodeURIComponent(a.symbol); rechts.append(b);
 }
+// Trefferquote: Prognose-Tagebuch (prognosen.json) und Rückwärtstest (rueckblick.json)
+let buch=null;
+async function hole(name){
+  const r=await fetch(ordner+name,{cache:'no-store',headers:{Authorization:'Bearer '+token(),Accept:'application/vnd.github.raw+json'}});
+  if(r.status===404) return null;
+  if(!r.ok) throw new Error('GitHub-Fehler '+r.status);
+  return r.json();
+}
+const tag=t=>new Date(t+'T12:00:00').toLocaleDateString('de-DE');
+const proz=x=>x==null?'–':x.toLocaleString('de-DE',{minimumFractionDigits:1,maximumFractionDigits:1})+' %';
+function reihe(box,name,wert,cls){const z=el('div','','reihe');z.append(el('span',name),el('span',String(wert),cls));box.append(z)}
+function trefferseite(){
+  const app=document.getElementById('app');
+  const kopf=()=>{app.replaceChildren(); app.className=''; const z=el('a','← Alle Depots','zurueck'); z.href='#'; app.append(z,el('h1','Trefferquote'))};
+  kopf();
+  if(buch) return trefferinhalt(app);
+  app.append(el('p','Wird geladen …'));
+  Promise.all([hole('prognosen.json'),hole('rueckblick.json')]).then(([b,k])=>{
+    buch={b,k};
+    if(location.hash==='#trefferquote'){kopf();trefferinhalt(app)}
+  }).catch(e=>{if(location.hash==='#trefferquote'){kopf();app.append(el('p','Nicht abrufbar: '+e.message,'warn'))}});
+}
+function trefferinhalt(app){
+  const {b,k}=buch;
+  app.append(el('p','Eine Prognose trifft zu, wenn der Schlusskurs das Ziel vor der Ungültig-Marke erreicht. Nach '+(b?.frist_tage??90)+' Tagen gilt sie als abgelaufen. Zum Vergleich läuft dieselbe Wette am selben Tag auf andere Aktien.'));
+  if(b) for(const [art,titel] of [['regel','Zählung nach Regeln'],['ki','KI-Zählung']]){
+    const s=b.statistik[art], box=el('div','','box'); box.append(el('h2',titel+' (seit 23.12.2026)'));
+    if(s.treffer+s.falsch<30) box.append(el('p','Noch zu wenige entschiedene Prognosen für ein Urteil.','klein'));
+    reihe(box,'Trefferquote',proz(s.quote),'preis'); reihe(box,'Vergleich mit anderen Aktien',proz(s.zufall));
+    reihe(box,'Treffer',s.treffer); reihe(box,'Falsch',s.falsch); reihe(box,'Abgelaufen',s.abgelaufen); reihe(box,'Laufen noch',s.laufend);
+    app.append(box);
+  }
+  if(k){
+    const g=k.gesamt, box=el('div','','box'), [u,o]=g.vorsprung_spanne??[null,null];
+    box.append(el('h2','Rückwärtstest nach Regeln'),el('p',g.faelle.toLocaleString('de-DE')+' Prognosen auf '+k.aktien+' Aktien, '+tag(k.von)+' bis '+tag(k.bis),'klein'));
+    reihe(box,'Trefferquote',proz(g.quote),'preis'); reihe(box,'Andere Aktien, gleicher Tag',proz(g.zufall_andere)); reihe(box,'Gleiche Aktie, zufälliger Tag',proz(g.zufall_zeit));
+    reihe(box,'Treffer / Falsch / Abgelaufen',[g.treffer,g.falsch,g.abgelaufen].map(x=>x.toLocaleString('de-DE')).join(' / '));
+    if(u!=null) box.append(el('p',u>0?'Die Zählung war besser als der Vergleich.':o<0?'Die Zählung war schlechter als der Vergleich.':'Kein Vorsprung gegenüber dem Vergleich nachweisbar.','urteil oben'));
+    app.append(box);
+  }
+  if(!b){app.append(el('p','Das Tagebuch hat noch keine Einträge.'));return}
+  const eigene=new Set((depot||[]).map(a=>a.symbol)), neu=[...b.eintraege].sort((x,y)=>y.datum.localeCompare(x.datum));
+  for(const [titel,l] of [['Deine Aktien',neu.filter(e=>eigene.has(e.symbol))],['Testaktien',neu.filter(e=>!eigene.has(e.symbol))]]){
+    if(!l.length) continue;
+    const box=el('details','','box'), kopfz=el('summary',titel+' ('+l.length+')'); box.append(kopfz); box.open=titel==='Deine Aktien';
+    for(const e of l){
+      const z=el('div','','reihe'), li=el('div'), re=el('div','','rechtsb'), erg=e.ergebnis;
+      li.append(el('div',e.name+(e.art==='ki'?' · KI':'')),el('div',(e.richtung>0?'Aufwärts':'Abwärts')+', Kurs '+kurs(e.kurs)+' am '+tag(e.datum),'klein'));
+      re.append(el('div',{treffer:'Treffer',falsch:'Falsch',abgelaufen:'Abgelaufen'}[erg]??'Läuft',erg==='treffer'?'plus':erg==='falsch'?'minus':'grau'),el('div','Ziel '+kurs(e.ziel),'klein'),el('div','Ungültig '+kurs(e.marke),'klein'));
+      z.append(li,re); box.append(z);
+    }
+    app.append(box);
+  }
+}
 const im_formular=()=>/^(neu$|depot-|edit\/)/.test(decodeURIComponent(location.hash.slice(1)));
 function zeige(bleib){
   if(!daten) return;
   const h=decodeURIComponent(location.hash.slice(1));
   if(h==='neu') formular();
+  else if(h==='trefferquote') trefferseite();
   else if(h==='depot-neu') depotformular(true);
   else if(h==='depot-edit') depotformular(false);
   else if(h.startsWith('edit/')) formular(h.slice(5));
@@ -838,7 +895,7 @@ async function start(){
   }catch(e){}
   if(daten) neu_zeigen();
   else{const app=document.getElementById('app'); app.className=''; app.replaceChildren(el('p','Kurse werden geladen …'))}
-  const vorher=geaendert;
+  const vorher=geaendert; buch=null;
   try{
     const r=await fetch(ordner+'data.json',{cache:'no-store',headers:{Authorization:'Bearer '+token(),Accept:'application/vnd.github.raw+json'}});
     if(r.status===401){merke('');throw new Error('Der Token ist ungültig oder abgelaufen.')}
