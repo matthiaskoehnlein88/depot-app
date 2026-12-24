@@ -95,6 +95,54 @@ svg .pt{font-weight:700;fill:var(--sz)}
 .box.ziele{margin-bottom:0}
 .w.alt{stroke:#bf5af2}.d.alt{fill:#bf5af2}.nr.alt{stroke:#bf5af2}svg .nrt.alt{fill:#bf5af2}
 .chart .info{min-height:2.9em}
+/* Feinschliff */
+body{-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;padding-bottom:calc(56px + env(safe-area-inset-bottom));background:radial-gradient(120% 420px at 50% 0,#10151f,#000 70%) no-repeat #000}
+.zeile,.wert,.box,.karte{background:linear-gradient(180deg,#1b1b1f,#131316);border:1px solid rgba(255,255,255,.07);border-radius:22px}
+.wert{background:linear-gradient(145deg,#1d2a44,#141419 65%)}
+.link,.treffer button{border:1px solid rgba(255,255,255,.07);background:#17171a}
+a.zeile,.link,button{transition:transform .12s,background .2s}
+a.zeile:active,.link:active,button:active{transform:scale(.98)}
+.box h2{font-size:1.1rem;letter-spacing:-.01em}
+.aname{font-weight:600;font-size:1.05rem}
+.zeile .kopf{align-items:center}
+.zeile .kopf>:first-child{flex:1;min-width:0}
+.rechtsb{text-align:right;white-space:nowrap}
+.zeile .preis{font-size:1.1rem}
+.mini{width:64px;height:28px;margin:0;flex:none}
+.mini polyline{fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.mini.auf polyline{stroke:var(--kurs)}.mini.ab polyline{stroke:#ff453a}
+.chip{display:inline-block;padding:2px 8px;border-radius:8px;font-size:.82rem;font-weight:600}
+.chip.plus{background:rgba(48,209,88,.15)}.chip.minus{background:rgba(255,69,58,.16)}
+.titel h1{margin:0}
+.kursz{display:flex;align-items:center;gap:10px;margin:8px 0 4px}
+.gross{font-size:2.3rem;font-weight:700;letter-spacing:-.025em;line-height:1.1}
+.karte{padding:14px 10px 10px}
+.karte .info{padding:0 6px;color:var(--fg);font-weight:600}
+.wahl{background:#0b0b0d;border-radius:12px;padding:3px;gap:2px;border:1px solid rgba(255,255,255,.05)}
+.wahl button{border-radius:9px;font-weight:600}
+.wahl button.an{background:#2c2c31;box-shadow:0 1px 4px rgba(0,0,0,.5)}
+.wahl.schalter button{border:0}
+.wahl.schalter button.an{background:color-mix(in srgb,var(--sz) 18%,transparent);box-shadow:none}
+.karte .wahl{margin:8px 0 0}
+.g{stroke:rgba(255,255,255,.09);stroke-width:.6;stroke-dasharray:1 3;opacity:1}
+svg.auf{--c:#30d158}svg.ab{--c:#ff453a}
+.f{fill:url(#lauf);opacity:1}
+.s1{stop-color:var(--c);stop-opacity:.32}.s2{stop-color:var(--c);stop-opacity:0}
+.k{stroke:var(--c);stroke-width:1.8;stroke-linecap:round;filter:drop-shadow(0 0 3px color-mix(in srgb,var(--c) 55%,transparent))}
+.w{stroke-width:1.5;opacity:.85}
+.nr{fill:var(--acc);stroke:#000;stroke-width:1.5}
+svg .nrt{fill:#000}
+.nr.alt{fill:#bf5af2;stroke:#000}svg .nrt.alt{fill:#000}
+.pl{stroke-width:1.6;stroke-dasharray:1 4;stroke-width:2;stroke-linecap:round}
+.pk{fill:#141417}
+.zl,.m{stroke-width:.8;opacity:.75}
+svg .t-zl{fill:#ffb340}svg .t-m{fill:#ff6961}
+svg .marke{font-size:9px;font-weight:600;stroke:#141417}
+.al{stroke:var(--c);stroke-width:.7;opacity:.6}
+.kbox{fill:var(--c)}
+.jetzt{fill:var(--c);stroke:#fff;stroke-width:1.2}
+.z{stroke:rgba(255,255,255,.5)}
+.zp{stroke:#000;stroke-width:1.5}
 </style>
 </head>
 <body>
@@ -186,6 +234,20 @@ function prognose(punkte){
   return aus;
 }
 const merkwahl=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+function aenderung(a){  // letzter Kurs gegen Vortag
+  const v=a.verlauf;
+  if(!v||v.length<2||a.kurs==null) return null;
+  const p=(a.kurs/v[v.length-2]-1)*100;
+  return el('span',(p>=0?'+':'−')+Math.abs(p).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})+' %','chip '+(p>=0?'plus':'minus'));
+}
+function mini(a){  // kleiner Verlauf der letzten 3 Monate
+  const v=a.verlauf?.slice(-63);
+  if(!v||v.length<2) return null;
+  const mn=Math.min(...v), h=(Math.max(...v)-mn)||1;
+  const svg=sv('svg',{viewBox:'0 0 72 28',class:'mini '+(v[v.length-1]>=v[0]?'auf':'ab'),'aria-hidden':'true'});
+  svg.append(sv('polyline',{points:v.map((w,i)=>`${(i/(v.length-1)*70+1).toFixed(1)},${(26-(w-mn)/h*24).toFixed(1)}`).join(' ')}));
+  return svg;
+}
 function chart(a){
   const v=a.verlauf;
   if(!v||v.length<20) return null;
@@ -195,7 +257,7 @@ function chart(a){
   const geld=x=>x.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2});
   const box=el('div','','chart'), wahl=el('div','','wahl'), info=el('div','','info'), flaeche=el('div');
   const schalter=el('div','','wahl schalter'), liste=el('div','','box ziele');
-  box.append(wahl,schalter,info,flaeche,liste);
+  const karte=el('div','','karte'); karte.append(info,flaeche,wahl,schalter); box.append(karte,liste);
   const szenarien=[['Hauptzählung','haupt',a.punkte],['Alternative','alt',a.alt_punkte]]
     .map(([name,kl,p])=>({name,kl,p,ziele:p?.length>2?prognose(p):[]}))
     .filter(x=>x.ziele.length);
@@ -225,7 +287,9 @@ function chart(a){
     const tmax=Math.max(1,...aktive.map(z=>z.ziele[z.ziele.length-1][1]));
     const xz=t=>x(n-1)+t/tmax*(zukunft-10);
     const y=w=>O+(mx-w)/(mx-mn)*(H-O-U);
-    const svg=sv('svg',{viewBox:`0 0 ${W} ${H}`});
+    const svg=sv('svg',{viewBox:`0 0 ${W} ${H}`,class:teil[teil.length-1]>=teil[0]?'auf':'ab'});
+    const defs=sv('defs',{}), lauf=sv('linearGradient',{id:'lauf',x1:0,y1:0,x2:0,y2:1});
+    lauf.append(sv('stop',{offset:'0%',class:'s1'}),sv('stop',{offset:'100%',class:'s2'})); defs.append(lauf); svg.append(defs);
     const text=(t,attrs)=>{const e=sv('text',attrs);e.textContent=t;svg.append(e);return e};
     const roh=(mx-mn)/4, p=10**Math.floor(Math.log10(roh));
     const schritt=[1,2,2.5,5,10].map(f=>f*p).find(q=>q>=roh);
@@ -233,18 +297,21 @@ function chart(a){
       svg.append(sv('line',{class:'g',x1:L,x2:W-R,y1:y(g),y2:y(g)}));
       if(Math.abs(y(g)-y(akt))>12) text(g.toLocaleString('de-DE'),{class:'achse',x:W-R+5,y:y(g)+3.5});
     }
-    if(tage) for(let j=0;j<4;j++){
-      const i=s+Math.round((laenge-1)*j/3);
+    const anz=zukunft&&W<500?3:4;  // schmaler Verlauf: weniger Datumsangaben
+    if(tage) for(let j=0;j<anz;j++){
+      const i=s+Math.round((laenge-1)*j/(anz-1));
       text(datum(i,laenge>200?{month:'short',year:'2-digit'}:{day:'numeric',month:'short'}),
-        {class:'achse',x:x(i),y:H-6,'text-anchor':['start','middle','middle','end'][j]});
+        {class:'achse',x:x(i),y:H-6,'text-anchor':j===0?'start':j===anz-1?'end':'middle'});
     }
     const zug=teil.map((w,j)=>`${x(j+s).toFixed(1)},${y(w).toFixed(1)}`).join(' ');
     svg.append(sv('polygon',{class:'f',points:`${L},${H-U} ${zug} ${x(n-1)},${H-U}`}));
     svg.append(sv('polyline',{class:'k',points:zug}));
-    for(const [name,wert,kl] of linien){
+    let davor=-99;
+    for(const [name,wert,art] of [...linien].sort((p,q)=>q[1]-p[1])){
       if(wert<mn||wert>mx) continue;
-      svg.append(sv('line',{class:kl,x1:L,x2:W-R,y1:y(wert),y2:y(wert)}));
-      text(name+' '+geld(wert),{class:'marke',x:L+2,y:y(wert)-4});
+      svg.append(sv('line',{class:art,x1:L,x2:W-R,y1:y(wert),y2:y(wert)}));
+      davor=Math.max(y(wert)-4,davor+12);
+      text(name+' '+geld(wert),{class:'marke t-'+art,x:L+2,y:davor});
     }
     const clip=sv('clipPath',{id:'innen'});
     clip.append(sv('rect',{x:0,y:0,width:W-R+2,height:H-U}));
@@ -257,6 +324,7 @@ function chart(a){
         const oben=j>0?q[1]>nb:q[1]>=nb;
         const cx=Math.min(Math.max(x(q[0]),9),W-R-4), cy=Math.min(Math.max(y(q[1])+(oben?-11:11),9),H-U-8);
         svg.append(sv('circle',{class:'d'+kl,cx:x(q[0]),cy:y(q[1]),r:2.5}));
+        
         svg.append(sv('circle',{class:'nr'+kl,cx,cy,r:7.5}));
         text(j,{class:'nrt'+kl,x:cx,y:cy+3.3,'text-anchor':'middle'});
       });
@@ -280,8 +348,9 @@ function chart(a){
     }
     const ky=y(akt);
     svg.append(sv('line',{class:'al',x1:L,x2:W-R,y1:ky,y2:ky}));
-    svg.append(sv('rect',{class:'kbox',x:W-R+1,y:ky-8,width:R-1,height:16,rx:3}));
-    text(geld(akt),{class:'kt',x:W-R+5,y:ky+3.5});
+    svg.append(sv('circle',{class:'jetzt',cx:x(n-1),cy:ky,r:3.5}));
+    svg.append(sv('rect',{class:'kbox',x:W-R+1,y:ky-9,width:R-1,height:18,rx:9}));
+    text(geld(akt),{class:'kt',x:W-R/2+1,y:ky+3.5,'text-anchor':'middle'});
     const senk=sv('line',{class:'z',y1:O,y2:H-U,visibility:'hidden'});
     const punkt=sv('circle',{class:'zp',r:4,visibility:'hidden'});
     svg.append(senk,punkt);
@@ -421,7 +490,9 @@ function liste(){
     const a=zeigbar(orig);
     const l=el('a','','zeile'); l.href='#'+encodeURIComponent(a.symbol);
     const mitte=el('div','');
-    const kopf=el('div','','kopf'); kopf.append(el('span',a.name),el('span',preis(a),'preis'));
+    const kopf=el('div','','kopf'), rechts=el('div','','rechtsb'), links=el('div',''); rechts.append(el('div',preis(a),'preis'));
+    const ae=aenderung(a); if(ae) rechts.append(ae);
+    links.append(el('div',a.name,'aname'),el('div',a.symbol,'klein')); kopf.append(links); const m=mini(a); if(m) kopf.append(m); kopf.append(rechts);
         mitte.append(kopf); const pos=position(orig); if(pos) mitte.append(pos); mitte.append(ziele(a)); if(a.welle) mitte.append(el('div',dez(a.welle),'klein')); mitte.style.flex='1';    l.append(mitte,el('span','›','pfeil'));
     app.append(l);
   }
@@ -647,7 +718,9 @@ function detail(sym){
   const a=zeigbar(orig);
   const app=document.getElementById('app'); app.replaceChildren(); app.className='detail';
   const z=el('a','← Depot','zurueck'); z.href=zum_depot();
-  const kopf=el('div','','kopf'); kopf.append(el('h1',a.name),el('span',preis(a),'preis'));
+  const kopf=el('div','','titel'), zeile=el('div','','kursz'); zeile.append(el('span',preis(a),'gross'));
+  const ae=aenderung(a); if(ae) zeile.append(ae);
+  kopf.append(el('h1',a.name),el('div',orig.symbol,'klein'),zeile);
   const links=el('div'), rechts=el('div','','rechts'), spalten=el('div','','spalten'); spalten.append(links,rechts);
   app.append(z,umschalter(),spalten); links.append(kopf); const pos=position(orig); if(pos) links.append(pos); links.append(ziele(a));
   const c=chart(a); if(c) links.append(c);
