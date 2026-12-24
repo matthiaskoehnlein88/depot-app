@@ -145,6 +145,22 @@ svg .marke{font-size:9px;font-weight:600;stroke:#141417}
 .jetzt{fill:var(--c);stroke:#fff;stroke-width:1.2}
 .z{stroke:rgba(255,255,255,.5)}
 .zp{stroke:#000;stroke-width:1.5}
+.stand{display:flex;justify-content:space-between;align-items:center;gap:12px;color:var(--mut);font-size:.9rem;margin:6px 0 4px}
+.stand .laden{width:auto;flex:none;margin:0;padding:8px 14px;font-size:.85rem;color:var(--acc);background:#17171a;border:1px solid rgba(255,255,255,.07);border-radius:999px}
+button:disabled{opacity:.6}
+.warn{color:#ffb340}
+p.warn,.hinweis{background:rgba(255,159,10,.12);color:#ffc266;border-radius:12px;padding:10px 12px;font-size:.92rem}
+.hinweis{background:rgba(77,163,255,.14);color:#a9d2ff}
+input.neu{border-color:var(--acc)}
+.grau{color:var(--mut);font-weight:400}
+.welle{margin-top:6px}
+.alarm{width:auto;margin:0 0 0 12px;padding:7px 11px;font-size:.8rem;color:var(--acc);background:rgba(77,163,255,.14);border-radius:999px;white-space:nowrap}
+.box .reihe{align-items:center}
+.oben{margin-top:12px}
+.aussage{color:var(--fg)}
+.urteil{color:var(--fg);font-weight:600}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.kopfleiste{display:flex;justify-content:space-between}
 </style>
 </head>
 <body>
@@ -157,7 +173,9 @@ const DATEN = 'depot';  // privates Repository mit den Daten
 const ordner = `https://api.github.com/repos/${owner}/${DATEN}/contents/`;
 const api = ordner+'depot.json';
 function token(){try{return localStorage.getItem('gh_token')||''}catch(e){return ''}}
-function merke(t){try{t?localStorage.setItem('gh_token',t):localStorage.removeItem('gh_token')}catch(e){}}
+function merke(t){try{t?localStorage.setItem('gh_token',t):(localStorage.removeItem('gh_token'),localStorage.removeItem('zwischenstand'))}catch(e){}}
+let laedt=false, geladen=0, geaendert=0;
+function sichere(){try{localStorage.setItem('zwischenstand',JSON.stringify({daten,depot,depots}))}catch(e){}}
 async function github(t, opt={}){
   const r=await fetch(api,{...opt,cache:'no-store',headers:{Authorization:'Bearer '+t,Accept:'application/vnd.github+json'}});
   if(r.status===401){merke('');throw new Error('Der Token ist ungültig oder abgelaufen.')}
@@ -172,7 +190,7 @@ async function speichern(t, aendern, notiz){
   const neu=aendern(lesen(f));
   const text='[\n'+neu.map(a=>'  '+JSON.stringify(a)).join(',\n')+'\n]\n';
   await github(t,{method:'PUT',body:JSON.stringify({message:notiz,content:packen(text),sha:f.sha})});
-  depot=neu;
+  depot=neu; geaendert++; if(daten) sichere();
 }
 const STANDARD=[{id:'',name:'Mein Musterdepot'}];
 let depots=STANDARD, gewaehlt=lies_wahl();
@@ -203,13 +221,18 @@ function el(tag, text, cls){const e=document.createElement(tag);if(text)e.textCo
 function sv(tag, attrs){const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);return e}
 function zahl(x){return x!=null?String(x).replace('.',','):'offen'}
 const wae=a=>a.waehrung??'USD';
-const dez=t=>t?.replace(/(\d+)\.(\d{2})(?![\d.])/g,'$1,$2');  // Kurse mit Komma
-function preis(a){if(a.neu) return 'wird geladen';return a.kurs!=null?a.kurs.toLocaleString('de-DE',{minimumFractionDigits:2})+' '+wae(a):'kein Kurs'}
-function ziele(a){
+// Zahlen in Texten deutsch schreiben: 45268.46 -> 45.268,46 (Datumsangaben bleiben)
+const dez=t=>t?.replace(/(\d+)[.,](\d{1,2})(?!\d|[.,]\d)|\b0\.(\d{3,4})(?!\d)/g,(m,g,n,k)=>k?'0,'+k:g.replace(/\B(?=(\d{3})+$)/g,'.')+','+n);
+const kurs=x=>x.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:Math.abs(x)<1?4:2});
+function preis(a){if(a.neu) return 'wird geladen';return a.kurs!=null?kurs(a.kurs)+' '+wae(a):'kein Kurs'}
+function ziele(a){  // mit Abstand zum aktuellen Kurs
   const z=el('div','','klein');
-  const u=el('span','Ziel unten: '+zahl(a.ziel_unten),a.ziel_unten!=null&&a.kurs<=a.ziel_unten?'hit':'');
-  const o=el('span','Ziel oben: '+zahl(a.ziel_oben),a.ziel_oben!=null&&a.kurs>=a.ziel_oben?'hit':'');
-  z.append(u,document.createTextNode('  ·  '),o);
+  for(const [name,ziel,da] of [['Ziel unten',a.ziel_unten,a.kurs<=a.ziel_unten],['Ziel oben',a.ziel_oben,a.kurs>=a.ziel_oben]]){
+    if(ziel==null) continue;
+    const weit=a.kurs?Math.abs(ziel/a.kurs-1)*100:null;
+    z.append(el('div',name+' '+kurs(ziel)+(a.kurs==null?'':da?' · erreicht':' · noch '+weit.toLocaleString('de-DE',{maximumFractionDigits:1})+' %'),da&&a.kurs!=null?'hit':''));
+  }
+  if(!z.children.length) z.append(el('div','Kein Kursziel gesetzt'));
   return z;
 }
 // Möglicher weiterer Verlauf nach üblichen Fibonacci-Verhältnissen: [Welle, Handelstage ab heute, Kurs]
@@ -250,13 +273,14 @@ function mini(a){  // kleiner Verlauf der letzten 3 Monate
   svg.append(sv('polyline',{points:v.map((w,i)=>`${(i/(v.length-1)*70+1).toFixed(1)},${(26-(w-mn)/h*24).toFixed(1)}`).join(' ')}));
   return svg;
 }
-function chart(a){
+let vorgabe=null;  // Kursziel, das ins Formular übernommen wird
+function chart(a,orig=a){
   const v=a.verlauf;
   if(!v||v.length<20) return null;
   const tage=a.tage&&a.tage.length===v.length?a.tage:null;
   const pts=a.punkte||[], n=v.length;
   const datum=(i,o)=>new Date(tage[i]+'T12:00:00').toLocaleDateString('de-DE',o);
-  const geld=x=>x.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const geld=kurs;
   const box=el('div','','chart'), wahl=el('div','','wahl'), info=el('div','','info'), flaeche=el('div');
   const schalter=el('div','','wahl schalter'), liste=el('div','','box ziele');
   const karte=el('div','','karte'); karte.append(info,flaeche,wahl,schalter); box.append(karte,liste);
@@ -392,7 +416,19 @@ function chart(a){
     liste.replaceChildren(el('h2','Mögliche Kursziele'));
     for(const sz of aktive){
       liste.append(el('div',sz.name,'szname '+sz.kl));
-      for(const [name,,wert] of sz.ziele){const z=el('div','','reihe');z.append(el('span',(typeof name==='number'?'Welle ':'Korrektur ')+name),el('span',geld(wert)+' '+wae(a)));liste.append(z)}
+      for(const [name,,wert] of sz.ziele){
+        const titel=(typeof name==='number'?'Welle ':'Korrektur ')+name;
+        const o=prognose(sz.kl==='alt'?orig.alt_punkte:orig.punkte).find(q=>q[0]===name)?.[2];
+        const z=el('div','','reihe'), rechts=el('span'); rechts.append(document.createTextNode(geld(wert)+' '+wae(a)));
+        if(o){
+          const w=rund(o), da=w===orig.ziel_oben||w===orig.ziel_unten;
+          const b=el('button',da?'✓ aktiv':'+ Alarm','alarm'); b.type='button'; b.disabled=da;
+          b.setAttribute('aria-label',da?titel+': Alarm ist gesetzt':'Alarm für '+titel+' setzen');
+          b.onclick=()=>{vorgabe={symbol:a.symbol,oben:o>orig.kurs,wert:w,titel};location.hash='edit/'+encodeURIComponent(a.symbol)};
+          rechts.append(b);
+        }
+        z.append(el('span',titel),rechts); liste.append(z);
+      }
     }
     liste.append(el('p','Modellrechnung mit üblichen Fibonacci-Verhältnissen, keine Prognose mit Gewähr. Wann ein Ziel erreicht wird, ist offen.','klein'));
     liste.hidden=!aktive.length;
@@ -434,7 +470,7 @@ function zeigbar(a){  // nur für die Anzeige umrechnen
   return {...a,waehrung:ansicht,umgerechnet:von,kurs:um(a.kurs),marke:um(a.marke),
     ziel_oben:um(a.ziel_oben),ziel_unten:um(a.ziel_unten),
     verlauf:a.verlauf?.map(um),punkte:a.punkte?.map(p=>[p[0],um(p[1])]),alt_punkte:a.alt_punkte?.map(p=>[p[0],um(p[1])]),alt_marke:um(a.alt_marke),
-    welle:a.welle?.replace(/(\d+\.\d+) ([A-Za-z]{3})\b/g,(m,n,c)=>c===von?um(+n).toFixed(2)+' '+ansicht:m)};
+    welle:a.welle?.replace(/(\d+\.\d+) ([A-Za-z]{3})\b/g,(m,n,c)=>c===von?um(+n).toFixed(um(+n)<1?4:2)+' '+ansicht:m)};
 }
 const summen_in=()=>ansicht==='USD'&&daten.kurse_eur?.USD?['$',daten.kurse_eur.USD]:['€',1];
 function gewinn(a){  // in Euro
@@ -442,6 +478,18 @@ function gewinn(a){  // in Euro
   if(wert==null||!(a.kaufkurs>0)||!r) return null;
   const kauf=a.anzahl*a.kaufkurs*r;
   return {wert:wert-kauf,kauf};
+}
+function vortag(a){  // in Euro
+  const v=a.verlauf, wert=inEuro(a);
+  if(wert==null||!v||v.length<2||!a.kurs) return null;
+  const kauf=wert/a.kurs*v[v.length-2];
+  return {wert:wert-kauf,kauf};
+}
+const summe=l=>l.reduce((s,x)=>({wert:s.wert+x.wert,kauf:s.kauf+x.kauf}),{wert:0,kauf:0});
+function tageszeile(mit){
+  const t=mit.map(vortag).filter(x=>x);
+  if(!t.length) return null;
+  const z=gewinnzeile(summe(t),'klein'); z.append(el('span',' zum Vortag','grau')); return z;
 }
 function gewinnzeile(g,cls){
   const [z,r]=summen_in(), v=g.wert>=0?'+':'−';
@@ -455,14 +503,14 @@ function position(a){  // a in Originalwährung
   const e=inEuro(a);
   if(ansicht==='orig'&&e!=null&&wae(a)!=='EUR') t+=' (≈ '+betrag(e)+' €)';
   box.append(el('div',t,'klein'));
-  const g=gewinn(a); if(g) box.append(gewinnzeile(g,'klein'));
+  const g=gewinn(a); if(g){const gz=gewinnzeile(g,'klein');gz.append(el('span',' seit Kauf','grau'));box.append(gz)}
   return box;
 }
 function umschalter(){
   const box=el('div','','wahl');
   for(const [wert,name] of [['orig','Original'],['EUR','Euro'],['USD','US-Dollar']]){
     const b=el('button',name,ansicht===wert?'an':''); b.type='button';
-    b.onclick=()=>{ansicht=wert;try{localStorage.setItem('ansicht',wert)}catch(e){}zeige()};
+    b.onclick=()=>{ansicht=wert;try{localStorage.setItem('ansicht',wert)}catch(e){}zeige(true)};
     box.append(b);
   }
   return box;
@@ -474,19 +522,30 @@ function depotwert(){
   const [z,r]=summen_in();
   const da=mit.filter(a=>inEuro(a)!=null), ohne=mit.filter(a=>inEuro(a)==null);
   box.append(el('div','Depotwert','klein'),el('div',da.length?betrag(da.reduce((s,a)=>s+inEuro(a),0)/r)+' '+z:'wird berechnet','summe'));
+  const tz=tageszeile(mit); if(tz) box.append(tz);
   const g=mit.map(gewinn).filter(x=>x);
   if(g.length){
-    box.append(gewinnzeile(g.reduce((s,x)=>({wert:s.wert+x.wert,kauf:s.kauf+x.kauf}),{wert:0,kauf:0}),'gv'));
+    box.append(gewinnzeile(summe(g),'gv'));
     box.append(el('div','Gewinn/Verlust '+(g.length<mit.length?'nur für '+g.length+' von '+mit.length+' Positionen, ':'')+'ohne Gebühren und Steuern','klein'));
   }
   if(ohne.length) box.append(el('p','Noch nicht enthalten: '+ohne.map(a=>a.name).join(', ')+' (Kurs oder Wechselkurs fehlt).','klein'));
   return box;
 }
+let hinweisnetz='';
+function standzeile(){
+  const box=el('div','','stand'), min=Math.floor((Date.now()-new Date(daten.stand))/60000);
+  const alter=min<2?'gerade eben':min<60?'vor '+min+' Min.':min<1440?'vor '+Math.floor(min/60)+' Std.':'am '+new Date(daten.stand).toLocaleDateString('de-DE');
+  const text=el('div'); text.append(el('div','Kurse abgerufen '+alter));
+  if(hinweisnetz) text.append(el('div',hinweisnetz,'warn'));
+  else if(min>360) text.append(el('div','Die Kurse sind älter als sonst. Vielleicht hängt der automatische Abruf.','warn'));
+  const b=el('button',laedt?'Lädt …':'Neu laden','laden'); b.type='button'; b.disabled=laedt; b.onclick=()=>start();
+  box.append(text,b); return box;
+}
 function liste(){
   const app=document.getElementById('app'); app.replaceChildren(); app.className='raster';
   const alle=el('a','← Alle Depots','zurueck'); alle.href='#';
   app.append(alle,el('h1',aktuell().name));
-  app.append(el('p','Stand: '+new Date(daten.stand).toLocaleString('de-DE')));
+  app.append(standzeile());
   app.append(umschalter(),depotwert());
   for(const orig of aktien()){
     const a=zeigbar(orig);
@@ -495,7 +554,7 @@ function liste(){
     const kopf=el('div','','kopf'), rechts=el('div','','rechtsb'), links=el('div',''); rechts.append(el('div',preis(a),'preis'));
     const ae=aenderung(a); if(ae) rechts.append(ae);
     links.append(el('div',a.name,'aname'),el('div',a.symbol,'klein')); kopf.append(links); const m=mini(a); if(m) kopf.append(m); kopf.append(rechts);
-        mitte.append(kopf); const pos=position(orig); if(pos) mitte.append(pos); mitte.append(ziele(a)); if(a.welle) mitte.append(el('div',dez(a.welle),'klein')); mitte.style.flex='1';    l.append(mitte,el('span','›','pfeil'));
+        mitte.append(kopf); const pos=position(orig); if(pos) mitte.append(pos); mitte.append(ziele(a)); if(a.welle) mitte.append(el('div',dez(a.welle.split('. Alternative: ')[0]),'klein welle')); mitte.style.flex='1';    l.append(mitte,el('span','›','pfeil'));
     app.append(l);
   }
   const plus=el('a','+ Aktie hinzufügen','link'); plus.href='#neu'; app.append(plus);
@@ -504,17 +563,25 @@ function liste(){
 const zum_depot=()=>'#depot/'+aktuell().id;
 function uebersicht(){
   const app=document.getElementById('app'); app.replaceChildren(); app.className='raster';
-  app.append(el('h1','Meine Musterdepots'),el('p','Stand: '+new Date(daten.stand).toLocaleString('de-DE')));
+  app.append(el('h1','Meine Musterdepots'),standzeile());
   const [z,r]=summen_in();
+  const alle=depots.map(d=>aktien(d.id).filter(a=>inEuro(a)!=null)).filter(l=>l.length);
+  if(alle.length>1){
+    const mit=alle.flat(), g=el('div','','wert');
+    g.append(el('div','Gesamtwert','klein'),el('div',betrag(mit.reduce((x,a)=>x+inEuro(a),0)/r)+' '+z,'summe'));
+    const tz=tageszeile(mit); if(tz) g.append(tz);
+    app.append(g);
+  }
   for(const d of depots){
     const liste=aktien(d.id), mit=liste.filter(a=>a.anzahl>0), da=mit.filter(a=>inEuro(a)!=null);
     const l=el('a','','zeile'); l.href='#depot/'+d.id;
     const mitte=el('div',''); mitte.style.flex='1';
     const kopf=el('div','','kopf'); kopf.append(el('span',d.name));
     if(da.length) kopf.append(el('span',betrag(da.reduce((x,a)=>x+inEuro(a),0)/r)+' '+z,'preis'));
-    mitte.append(kopf,el('div',liste.length===1?'1 Aktie':liste.length+' Aktien','klein'));
+    mitte.append(kopf,el('div',liste.length===1?'1 Position':liste.length+' Positionen','klein'));
+    const tz=tageszeile(mit); if(tz) mitte.append(tz);
     const g=mit.map(gewinn).filter(x=>x);
-    if(g.length) mitte.append(gewinnzeile(g.reduce((x,y)=>({wert:x.wert+y.wert,kauf:x.kauf+y.kauf}),{wert:0,kauf:0}),'klein'));
+    if(g.length){const gz=gewinnzeile(summe(g),'klein');gz.append(el('span',' seit Kauf','grau'));mitte.append(gz)}
     l.append(mitte,el('span','›','pfeil')); app.append(l);
   }
   const n=el('a','+ Neues Depot','link'); n.href='#depot-neu'; app.append(n);
@@ -537,7 +604,7 @@ function depotformular(neu){
   async function los(tun,ziel=zum_depot){
     form.querySelectorAll('button').forEach(b=>b.disabled=true);
     meldung.textContent='Wird gespeichert …';
-    try{await tun();location.hash=ziel()}
+    try{await tun();geaendert++;sichere();location.hash=ziel()}
     catch(e){meldung.textContent=e.message;form.querySelectorAll('button').forEach(b=>b.disabled=false)}
   }
   form.onsubmit=ev=>{
@@ -603,6 +670,13 @@ function formular(sym){
   kw.value=alt?.kaufwaehrung||'EUR';
   const kl=el('label','Kaufkurs ist angegeben in'); kl.append(kw); form.append(kl);
   if(s){vorschlagsliste(s,s,n);vorschlagsliste(n,s,n);form.querySelector('.treffer').after(el('p','Nicht dabei? Dann das Kürzel von Yahoo Finance eintippen.','klein'))}
+  if(alt?.kurs!=null) form.prepend(el('p','Aktueller Kurs: '+preis(alt)));
+  if(vorgabe&&vorgabe.symbol===sym){
+    const v=vorgabe, i=v.oben?o:u, bisher=v.oben?alt.ziel_oben:alt.ziel_unten;
+    i.value=zahl(v.wert); i.classList.add('neu');
+    form.prepend(el('p','Vorschlag '+v.titel+' ist als „Ziel '+(v.oben?'oben':'unten')+'“ eingetragen: '+kurs(v.wert)+' '+wae(alt)+(bisher!=null?' (bisher '+kurs(bisher)+')':'')+'. Tippe auf „Speichern“, damit der Alarm gilt.','hinweis'));
+  }
+  vorgabe=null;
   u.inputMode=o.inputMode=m.inputMode=p.inputMode='decimal';
   const t=token()?null:feld(form,'GitHub-Token (nur einmal nötig)','','github_pat_…','password');
   form.append(el('button','Speichern'));
@@ -641,38 +715,29 @@ function formular(sym){
     if(confirm(alt.name+' wirklich entfernen?')) los(l=>l.filter(a=>!(a.symbol===alt.symbol&&im_depot(a))),'Entfernt: '+alt.name);
   };
 }
-function vorschlaege(a){
-  const p=(a.punkte||[]).map(x=>x[1]), k=p.length-1;
-  if(!token()||k<2) return null;
-  const d=p[1]>p[0]?1:-1, w1=Math.abs(p[1]-p[0]), basis=p[k-1];
-  const laenge=k===4?Math.abs(p[3]-p[2]):w1;
-  const faktoren={2:[0.5,0.618],3:[1,1.618],4:[0.236,0.382],5:[0.618,1]}[k];
-  const richtung=k%2?d:-d;
-  const box=el('div','','box');
-  box.append(el('h2','Mögliche Ziele für Welle '+k));
-  for(const f of faktoren){
-    const z=basis+richtung*f*laenge;
-    if(z<=0||(k%2===0&&(z-a.marke)*d<=0)) continue;
-    const erreicht=(p[k]-z)*richtung>=0;
-    box.append(el('p',z.toFixed(2).replace('.',',')+' '+wae(a)+' ('+String(f).replace('.',',')+' × Welle '+(k===4?3:1)+')'+(erreicht?', schon erreicht':'')));
+function wellenbox(a,orig){
+  if(!a.welle) return null;
+  const box=el('div','','box'), teile=a.welle.split('. Alternative: '), roh=orig.welle.split('. Alternative: ');
+  box.append(el('h2','Wellenanalyse'));
+  teile.forEach((t,i)=>{
+    if(teile.length>1) box.append(el('div',i?'Alternative':'Hauptzählung','szname '+(i?'alt':'haupt')));
+    box.append(el('p',dez(t)));
+  });
+  if(orig.raster) box.append(el('p','Gröbere Zählung: Als Wendepunkt gelten hier erst Gegenbewegungen ab '+orig.raster+' %, weil das feine Raster keine gültige Zählung ergibt.','klein'));
+  const k=orig.kiz;
+  if(k&&/Alternative:|^Keine regelkonforme/.test(orig.welle)){
+    const tag=d=>new Date(d+'T12:00:00').toLocaleDateString('de-DE');
+    box.append(el('h2','Zweitmeinung der KI'));
+    const nr=k.ok?roh.indexOf(k.welle):-1;
+    if(!k.ok) box.append(el('p','Die KI hat keine eigene Zählung gefunden, die alle Regeln erfüllt.'));
+    else if(nr>=0&&teile.length>1) box.append(el('p',nr?'Die KI hält die Alternative für plausibler.':'Die KI kommt ebenfalls auf die Hauptzählung.','urteil'));
+    else{
+      box.append(el('p',dez(k.welle)));
+      k.punkte.forEach(([d,x],i)=>{const z=el('div','','reihe');z.append(el('span','Punkt '+i+' · '+tag(d)),el('span',kurs(x)+' '+wae(orig)));box.append(z)});
+    }
+    if(k.ok&&k.text) box.append(el('p',dez(k.text)));
+    box.append(el('p','Vom '+tag(k.datum)+' · Regeln vom Skript geprüft','klein'));
   }
-  box.append(el('p','Rechnerische Fibonacci-Marken, keine Prognose.','klein'));
-  return box;
-}
-function zweitmeinung(a){  // a in Originalwährung
-  const k=a.kiz;
-  if(!k||!/Alternative:|^Keine regelkonforme/.test(a.welle||'')) return null;
-  const box=el('div','','box');
-  box.append(el('h2','KI-Zählung (Zweitmeinung)'));
-  const tag=d=>new Date(d+'T12:00:00').toLocaleDateString('de-DE');
-  if(!k.ok) box.append(el('p','Die KI hat keine Zählung gefunden, die alle Regeln erfüllt.'));
-  else{
-    box.append(el('p',dez(k.welle)));
-    k.punkte.forEach(([d,x],i)=>{const z=el('div','','reihe');z.append(el('span','Punkt '+i+' · '+tag(d)),el('span',betrag(x)+' '+wae(a)));box.append(z)});
-    if(k.text) box.append(el('p',dez(k.text)));
-    box.append(el('p','Regeln vom Skript geprüft. Meldungen richten sich weiter nach der Skript-Zählung.','klein'));
-  }
-  box.append(el('p','Vom '+tag(k.datum),'klein'));
   return box;
 }
 function analysebox(a){  // a in Anzeigewährung
@@ -680,18 +745,20 @@ function analysebox(a){  // a in Anzeigewährung
   const f=a.umgerechnet?kurs_eur(a.umgerechnet)/kurs_eur(a.waehrung):1;
   const box=el('div','','box');
   const reihe=(l,r)=>{const z=el('div','','reihe');z.append(el('span',l),el('span',r));box.append(z)};
-  box.append(el('h2','KI-Analyse'),el('span','Kurzfristig '+k.haltung,'marke-'+k.haltung+' schild'),el('p',k.einordnung));
+  box.append(el('h2','KI-Analyse'),el('span','Kurzfristig '+k.haltung,'marke-'+k.haltung+' schild'),el('p',dez(k.einordnung)));
   box.append(el('h2','Wichtige Marken'));
-  for(const [name,x] of k.marken) reihe(name,betrag(x*f)+' '+wae(a));
-  const extra=[k.rsi!=null?'RSI '+k.rsi:null,k.sma50!=null?'50-Tage-Schnitt '+betrag(k.sma50*f):null,k.sma200!=null?'200-Tage-Schnitt '+betrag(k.sma200*f):null].filter(x=>x);
-  box.append(el('p',extra.join(' · '),'klein'));
+  for(const [name,x] of k.marken) reihe(name,kurs(x*f)+' '+wae(a));
+  if(k.sma50!=null) reihe('Schnitt 50 Tage',kurs(k.sma50*f)+' '+wae(a));
+  if(k.sma200!=null) reihe('Schnitt 200 Tage',kurs(k.sma200*f)+' '+wae(a));
+  if(k.rsi!=null) reihe('RSI (14 Tage)',k.rsi+(k.rsi>=70?' · überkauft':k.rsi<=30?' · überverkauft':' · neutral'));
+  if(k.seit_jahresbeginn!=null) reihe('Seit Jahresbeginn',(k.seit_jahresbeginn>=0?'+':'−')+Math.abs(k.seit_jahresbeginn).toLocaleString('de-DE')+' %');
   if(k.faktoren.length){
     box.append(el('h2','Was den Kurs bewegen kann'));
-    for(const [titel,text] of k.faktoren){const p=el('p');p.append(el('strong',titel+': '),document.createTextNode(text));box.append(p)}
+    for(const [titel,text] of k.faktoren){const p=el('p');p.append(el('strong',titel+': '),document.createTextNode(dez(text)));box.append(p)}
   }
   box.append(el('h2','Fazit'));
-  for(const [name,t] of [['Kurzfristig',k.kurz],['Mittelfristig',k.mittel],['Langfristig',k.lang]]) if(t) reihe(name,t);
-  if(k.fazit) box.append(el('p',k.fazit));
+  for(const [name,t] of [['Kurzfristig',k.kurz],['Mittelfristig',k.mittel],['Langfristig',k.lang]]) if(t){box.append(el('div',name,'klein oben'),el('div',dez(t),'aussage'))}
+  if(k.fazit) box.append(el('p',dez(k.fazit),'oben'));
   box.append(el('p','Vom '+new Date(k.datum+'T12:00:00').toLocaleDateString('de-DE')+' · KI-Einschätzung, keine Anlageberatung','klein'));
   return box;
 }
@@ -703,15 +770,17 @@ function fundamental(a){
   const gross=x=>x>=1e12?n(x/1e12)+' Bio.':x>=1e9?n(x/1e9)+' Mrd.':n(x/1e6)+' Mio.';
   const orig=a.umgerechnet||wae(a), w=f.werte, box=el('div','','box');
   box.append(el('h2','Fundamentaldaten'));
+  const alt=f.quartal&&(new Date(f.stand)-new Date(f.quartal))/864e5>200;
+  if(alt) box.append(el('p','Vorsicht, veraltet: Yahoo liefert hier nur Zahlen bis zum Quartal '+tag(f.quartal)+'. Umsatz, Gewinn und Marge können heute ganz anders aussehen.','warn'));
   for(const [name,k,form] of [['KGV','kgv',n],['KGV (erwartet)','kgv_erwartet',n],
       ['Börsenwert','boersenwert',x=>gross(x)+' '+(orig==='GBp'?'GBP':orig)],
       ['Umsatzwachstum','umsatzwachstum',x=>n(x)+' %'],['Gewinnwachstum','gewinnwachstum',x=>n(x)+' %'],
       ['Gewinnmarge','marge',x=>n(x)+' %'],['Schulden / Eigenkapital','verschuldung',x=>n(x)+' %'],
       ['Dividendenrendite','dividende',x=>n(x)+' %']]){
-    const z=el('div','','reihe'); z.append(el('span',name),el('span',w[k]==null?'keine Angabe':form(w[k]))); box.append(z);
+    const z=el('div','','reihe'); z.append(el('span',name),el('span',w[k]==null||(k==='kgv_erwartet'&&w[k]<1)?'keine Angabe':form(w[k]))); box.append(z);
   }
   box.append(el('p','Quelle: Yahoo Finance, Stand '+tag(f.stand)+(f.quartal?', letztes Quartal bis '+tag(f.quartal):''),'klein'));
-  if(f.text) box.append(el('h2','KI-Einschätzung'),el('p',f.text),el('p','Vom '+tag(f.text_datum),'klein'));
+  if(f.text&&!alt) box.append(el('h2','KI-Einschätzung'),el('p',f.text),el('p','Vom '+tag(f.text_datum),'klein'));
   return box;
 }
 function detail(sym){
@@ -724,12 +793,11 @@ function detail(sym){
   const ae=aenderung(a); if(ae) zeile.append(ae);
   kopf.append(el('h1',a.name),el('div',orig.symbol,'klein'),zeile);
   const links=el('div'), rechts=el('div','','rechts'), spalten=el('div','','spalten'); spalten.append(links,rechts);
-  app.append(z,umschalter(),spalten); links.append(kopf); const pos=position(orig); if(pos) links.append(pos); links.append(ziele(a));
-  const c=chart(a); if(c) links.append(c);
+  const oben=el('div','','kopfleiste'), be=el('a','Bearbeiten','zurueck'); be.href='#edit/'+encodeURIComponent(a.symbol); oben.append(z,be);
+  app.append(oben,umschalter(),spalten); links.append(kopf); const pos=position(orig); if(pos) links.append(pos); links.append(ziele(a));
+  const c=chart(a,orig); if(c) links.append(c);
   if(a.umgerechnet) links.append(el('p','Umgerechnet zum heutigen Wechselkurs. Ziele gibst du weiter in '+a.umgerechnet+' ein.','klein'));
-  if(a.welle){const wb=el('div','','box');wb.append(el('h2','Wellenanalyse'),el('p',dez(a.welle)));rechts.append(wb)}
-  const zm=zweitmeinung(orig); if(zm) rechts.append(zm);
-  const v=vorschlaege(orig); if(v) rechts.append(v);
+  const wb=wellenbox(a,orig); if(wb) rechts.append(wb);
   const an=analysebox(a); if(an) rechts.append(an);
   if(!an&&a.erklaerung){const b=el('div','','box');b.append(el('h2','KI-Erklärung'),el('p',a.erklaerung),el('p','Vom '+a.ki_datum+(a.ki_aktuell?'':' (Zählung hat sich seitdem geändert)'),'klein'));rechts.append(b)}
   const fd=fundamental(a); if(fd) rechts.append(fd);
@@ -737,7 +805,8 @@ function detail(sym){
   if(a.neu) rechts.append(el('p','Kurs und Analyse kommen mit dem nächsten Lauf. Lade die Seite in ein paar Minuten neu.'));
   const b=el('a','Anzahl und Ziele bearbeiten oder Aktie entfernen','link'); b.href='#edit/'+encodeURIComponent(a.symbol); rechts.append(b);
 }
-function zeige(){
+const im_formular=()=>/^(neu$|depot-|edit\/)/.test(decodeURIComponent(location.hash.slice(1)));
+function zeige(bleib){
   if(!daten) return;
   const h=decodeURIComponent(location.hash.slice(1));
   if(h==='neu') formular();
@@ -746,7 +815,7 @@ function zeige(){
   else if(h.startsWith('edit/')) formular(h.slice(5));
   else if(h.startsWith('depot/')){waehle(h.slice(6));liste()}
   else h?detail(h):uebersicht();
-  window.scrollTo(0,0);
+  if(bleib!==true) window.scrollTo(0,0);
 }
 function anmelden(hinweis){
   daten=depot=null;
@@ -760,17 +829,37 @@ function anmelden(hinweis){
 }
 async function start(){
   if(!token()) return anmelden();
-  const app=document.getElementById('app'); app.className=''; app.replaceChildren(el('p','Kurse werden geladen …'));
+  if(laedt) return;
+  laedt=true;
+  const neu_zeigen=()=>{if(daten&&!im_formular()) zeige(true)};
+  if(!daten) try{  // letzten Stand sofort zeigen
+    const c=JSON.parse(localStorage.getItem('zwischenstand'));
+    if(c?.daten&&c.depot&&c.depots){({daten,depot,depots}=c);zeige()}
+  }catch(e){}
+  if(daten) neu_zeigen();
+  else{const app=document.getElementById('app'); app.className=''; app.replaceChildren(el('p','Kurse werden geladen …'))}
+  const vorher=geaendert;
   try{
     const r=await fetch(ordner+'data.json',{cache:'no-store',headers:{Authorization:'Bearer '+token(),Accept:'application/vnd.github.raw+json'}});
-    if(r.status===401){merke('');return anmelden('Der Token ist ungültig oder abgelaufen.')}
-    if(!r.ok) return anmelden('Daten nicht abrufbar (Fehler '+r.status+'). Hat der Token Zugriff auf „'+DATEN+'“?');
-    const d=await r.json();
-    depot=lesen(await github(token())); depots=await datei_depots(token()); daten=d; zeige();
-  }catch(e){anmelden(e.message)}
+    if(r.status===401){merke('');throw new Error('Der Token ist ungültig oder abgelaufen.')}
+    if(!r.ok) throw new Error('Daten nicht abrufbar (Fehler '+r.status+'). Hat der Token Zugriff auf „'+DATEN+'“?');
+    const [d,de,ds]=[await r.json(),lesen(await github(token())),await datei_depots(token())];
+    if(!token()){laedt=false;return}  // inzwischen abgemeldet
+    const erst=!daten;
+    daten=d; if(vorher===geaendert){depot=de;depots=ds}
+    hinweisnetz=''; geladen=Date.now(); laedt=false; sichere();
+    erst?zeige():neu_zeigen();
+  }catch(e){
+    laedt=false;
+    if(!token()||!daten) return anmelden(e.message);
+    hinweisnetz=navigator.onLine===false?'Keine Internetverbindung, du siehst den letzten Stand.':'Aktualisieren hat nicht geklappt, du siehst den letzten Stand.';
+    neu_zeigen();
+  }
 }
 start();
-addEventListener('hashchange',zeige);
+addEventListener('hashchange',()=>zeige());
+// Beim Zurückkehren in die App nachladen, wenn der Stand älter als 2 Minuten ist
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&daten&&token()&&Date.now()-geladen>120000) start()});
 </script>
 </body>
 </html>
