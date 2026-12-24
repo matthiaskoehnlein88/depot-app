@@ -93,6 +93,8 @@ svg .pt{font-weight:700;fill:var(--sz)}
 .heute{stroke:var(--mut);stroke-width:.8;stroke-dasharray:2 3}
 .szname{color:var(--sz);font-weight:700;margin-top:12px}
 .box.ziele{margin-bottom:0}
+.w.alt{stroke:#bf5af2}.d.alt{fill:#bf5af2}.nr.alt{stroke:#bf5af2}svg .nrt.alt{fill:#bf5af2}
+.chart .info{min-height:2.9em}
 </style>
 </head>
 <body>
@@ -195,24 +197,28 @@ function chart(a){
   const schalter=el('div','','wahl schalter'), liste=el('div','','box ziele');
   box.append(wahl,schalter,info,flaeche,liste);
   const szenarien=[['Hauptzählung','haupt',a.punkte],['Alternative','alt',a.alt_punkte]]
-    .map(([name,kl,p])=>({name,kl,p,ziele:p?.length>2?prognose(p):[],an:lies('zeige_'+kl,'1')==='1'}))
+    .map(([name,kl,p])=>({name,kl,p,ziele:p?.length>2?prognose(p):[]}))
     .filter(x=>x.ziele.length);
+  let zaehlung=lies('zaehlung','haupt');  // haupt, alt oder aus
+  if(zaehlung!=='aus'&&!szenarien.some(x=>x.kl===zaehlung)) zaehlung='haupt';
   const krypto=/-(USD|EUR)$/.test(a.symbol);  // Krypto handelt täglich
   const spannen=krypto?[['3M',91],['6M',182],['1J',365],['2J',n]]:[['3M',63],['6M',126],['1J',252],['2J',n]];
   const noetig=pts.length?n-pts[0][0]+10:126;
   let aktiv=(spannen.find(s=>s[1]>=noetig)||spannen[3])[0];
   function male(){
     const laenge=Math.min(spannen.find(s=>s[0]===aktiv)[1],n), s=n-laenge;
-    const W=Math.max(360,Math.round(flaeche.clientWidth/1.15)),H=Math.round(Math.min(Math.max(W*0.62,280),420))+(szenarien.some(x=>x.an)?60:0),L=2,R=48,O=14,U=22;
+    const W=Math.max(360,Math.round(flaeche.clientWidth/1.15)),H=Math.round(Math.min(Math.max(W*0.62,280),420))+(szenarien.length?60:0),L=2,R=48,O=14,U=22;
     const teil=v.slice(s);
     const akt=a.kurs!=null?a.kurs:v[n-1];
     let mn=Math.min(akt,...teil), mx=Math.max(akt,...teil);
     const h=(mx-mn)||1;
-    const linien=[['Ziel oben',a.ziel_oben,'zl'],['Ziel unten',a.ziel_unten,'zl'],['Ungültig',a.marke,'m']]
+    const aktive=szenarien.filter(x=>x.kl===zaehlung);
+    const kl=aktive[0]?.kl==='alt'?' alt':'', sicht=kl?a.alt_punkte:pts;  // Wellen im Verlauf
+    const linien=[['Ziel oben',a.ziel_oben,'zl'],['Ziel unten',a.ziel_unten,'zl'],['Ungültig',kl?a.alt_marke:a.marke,'m']]
       .filter(l=>l[1]!=null);
     for(const l of linien) if(l[1]>mn-h*0.35&&l[1]<mx+h*0.35){mn=Math.min(mn,l[1]);mx=Math.max(mx,l[1])}
     const rand=(mx-mn)*0.07||1; mn-=rand; mx+=rand;
-    const aktive=szenarien.filter(x=>x.an), zukunft=aktive.length?Math.round((W-L-R)*0.4):0;
+    const zukunft=aktive.length?Math.round((W-L-R)*0.4):0;
     for(const sz of aktive) for(const q of sz.ziele){mn=Math.min(mn,q[2]-rand);mx=Math.max(mx,q[2]+rand)}
     mn=Math.max(mn,0);
     const x=i=>L+(i-s)/(laenge-1)*(W-L-R-zukunft);
@@ -243,16 +249,16 @@ function chart(a){
     const clip=sv('clipPath',{id:'innen'});
     clip.append(sv('rect',{x:0,y:0,width:W-R+2,height:H-U}));
     svg.append(clip);
-    if(pts.length){
-      svg.append(sv('polyline',{class:'w','clip-path':'url(#innen)',points:pts.map(q=>`${x(q[0]).toFixed(1)},${y(q[1]).toFixed(1)}`).join(' ')}));
-      pts.forEach((q,j)=>{
-        if(q[0]<s||(j===pts.length-1&&aktive.some(z=>z.kl==='haupt'))) return;
-        const nb=j>0?pts[j-1][1]:pts[1][1];
+    if(sicht.length){
+      svg.append(sv('polyline',{class:'w'+kl,'clip-path':'url(#innen)',points:sicht.map(q=>`${x(q[0]).toFixed(1)},${y(q[1]).toFixed(1)}`).join(' ')}));
+      sicht.forEach((q,j)=>{
+        if(q[0]<s||(j===sicht.length-1&&aktive.length)) return;
+        const nb=j>0?sicht[j-1][1]:sicht[1][1];
         const oben=j>0?q[1]>nb:q[1]>=nb;
         const cx=Math.min(Math.max(x(q[0]),9),W-R-4), cy=Math.min(Math.max(y(q[1])+(oben?-11:11),9),H-U-8);
-        svg.append(sv('circle',{class:'d',cx:x(q[0]),cy:y(q[1]),r:2.5}));
-        svg.append(sv('circle',{class:'nr',cx,cy,r:7.5}));
-        text(j,{class:'nrt',x:cx,y:cy+3.3,'text-anchor':'middle'});
+        svg.append(sv('circle',{class:'d'+kl,cx:x(q[0]),cy:y(q[1]),r:2.5}));
+        svg.append(sv('circle',{class:'nr'+kl,cx,cy,r:7.5}));
+        text(j,{class:'nrt'+kl,x:cx,y:cy+3.3,'text-anchor':'middle'});
       });
     }
     if(zukunft){
@@ -283,14 +289,29 @@ function chart(a){
       if(i==null){info.textContent='Aktueller Kurs: '+geld(akt)+' '+wae(a);return}
       info.textContent=(tage?datum(i,{day:'2-digit',month:'2-digit',year:'numeric'})+' · ':'')+'Schlusskurs '+geld(v[i])+' '+wae(a);
     }
-    function fahre(ev){
-      const r=svg.getBoundingClientRect(), px=(ev.clientX-r.left)/r.width*W;
-      const i=Math.round(Math.min(Math.max((px-L)/(W-L-R-zukunft),0),1)*(laenge-1))+s;
-      for(const [e,attrs] of [[senk,{x1:x(i),x2:x(i)}],[punkt,{cx:x(i),cy:y(v[i])}]]){
+    function setze(px,py){
+      for(const [e,attrs] of [[senk,{x1:px,x2:px}],[punkt,{cx:px,cy:py}]]){
         for(const k in attrs) e.setAttribute(k,attrs[k]);
         e.setAttribute('visibility','visible');
       }
-      zeigen(i);
+    }
+    function fahre(ev){
+      const r=svg.getBoundingClientRect(), px=(ev.clientX-r.left)/r.width*W;
+      if(zukunft&&px>x(n-1)+3){
+        const weg=[[null,0,akt],...aktive[0].ziele];
+        let t=Math.min((px-x(n-1))/(zukunft-10),1)*tmax;
+        const nah=weg.slice(1).find(q=>Math.abs(xz(q[1])-px)<7);  // an Zielen einrasten
+        if(nah) t=nah[1];
+        const j=Math.max(1,weg.findIndex((q,i)=>i&&q[1]>=t)), von=weg[j-1], zu=weg[j]||weg[weg.length-1];
+        const w=von[2]+(zu[2]-von[2])*Math.min((t-von[1])/(zu[1]-von[1]||1),1);
+        setze(xz(Math.min(t,zu[1])),y(w));
+        const welle=(typeof zu[0]==='number'?'Welle ':'Korrektur ')+zu[0];
+        info.textContent=nah?welle+': Ziel '+geld(zu[2])+' '+wae(a)
+          :welle+' · hier ca. '+geld(w)+' · Ziel '+geld(zu[2])+' '+wae(a);
+        return;
+      }
+      const i=Math.round(Math.min(Math.max((px-L)/(W-L-R-zukunft),0),1)*(laenge-1))+s;
+      setze(x(i),y(v[i])); zeigen(i);
     }
     svg.addEventListener('pointerdown',fahre);
     svg.addEventListener('pointermove',fahre);
@@ -306,8 +327,12 @@ function chart(a){
     liste.hidden=!aktive.length;
   }
   for(const sz of szenarien){
-    const b=el('button',sz.name,sz.kl+(sz.an?' an':'')); b.type='button';
-    b.onclick=()=>{sz.an=!sz.an;merkwahl('zeige_'+sz.kl,sz.an?'1':'0');b.classList.toggle('an',sz.an);male()};
+    const b=el('button',sz.name,sz.kl+(sz.kl===zaehlung?' an':'')); b.type='button';
+    b.onclick=()=>{
+      zaehlung=zaehlung===sz.kl?'aus':sz.kl; merkwahl('zaehlung',zaehlung);
+      schalter.querySelectorAll('button').forEach((e,i)=>e.classList.toggle('an',szenarien[i].kl===zaehlung));
+      male();
+    };
     schalter.append(b);
   }
   for(const [name] of spannen){
@@ -337,7 +362,7 @@ function zeigbar(a){  // nur für die Anzeige umrechnen
   const um=x=>x==null?x:rund(x*f);
   return {...a,waehrung:ansicht,umgerechnet:von,kurs:um(a.kurs),marke:um(a.marke),
     ziel_oben:um(a.ziel_oben),ziel_unten:um(a.ziel_unten),
-    verlauf:a.verlauf?.map(um),punkte:a.punkte?.map(p=>[p[0],um(p[1])]),alt_punkte:a.alt_punkte?.map(p=>[p[0],um(p[1])]),
+    verlauf:a.verlauf?.map(um),punkte:a.punkte?.map(p=>[p[0],um(p[1])]),alt_punkte:a.alt_punkte?.map(p=>[p[0],um(p[1])]),alt_marke:um(a.alt_marke),
     welle:a.welle?.replace(/(\d+\.\d+) ([A-Za-z]{3})\b/g,(m,n,c)=>c===von?um(+n).toFixed(2)+' '+ansicht:m)};
 }
 const summen_in=()=>ansicht==='USD'&&daten.kurse_eur?.USD?['$',daten.kurse_eur.USD]:['€',1];
