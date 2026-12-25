@@ -824,13 +824,13 @@ function trefferseite(){
   kopf();
   if(buch) return trefferinhalt(app);
   app.append(el('p','Wird geladen …'));
-  Promise.all([hole('prognosen.json'),hole('rueckblick.json')]).then(([b,k])=>{
-    buch={b,k};
+  Promise.all([hole('prognosen.json'),hole('rueckblick.json'),hole('zonentest.json')]).then(([b,k,zt])=>{
+    buch={b,k,zt};
     if(location.hash==='#trefferquote'){kopf();trefferinhalt(app)}
   }).catch(e=>{if(location.hash==='#trefferquote'){kopf();app.append(el('p','Nicht abrufbar: '+e.message,'warn'))}});
 }
 function trefferinhalt(app){
-  const {b,k}=buch;
+  const {b,k,zt}=buch;
   app.append(el('p','Eine Prognose trifft zu, wenn der Schlusskurs das Ziel vor der Ungültig-Marke erreicht. Nach '+(b?.frist_tage??90)+' Tagen gilt sie als abgelaufen. Zum Vergleich läuft dieselbe Wette am selben Tag auf andere Aktien.'));
   if(b) for(const [art,titel] of [['regel','Zählung nach Regeln'],['ki','KI-Zählung']]){
     const s=b.statistik[art], box=el('div','','box'); box.append(el('h2',titel+' (seit 23.12.2026)'));
@@ -845,6 +845,17 @@ function trefferinhalt(app){
     reihe(box,'Trefferquote',proz(g.quote),'preis'); reihe(box,'Andere Aktien, gleicher Tag',proz(g.zufall_andere)); reihe(box,'Gleiche Aktie, zufälliger Tag',proz(g.zufall_zeit));
     reihe(box,'Treffer / Falsch / Abgelaufen',[g.treffer,g.falsch,g.abgelaufen].map(x=>x.toLocaleString('de-DE')).join(' / '));
     if(u!=null) box.append(el('p',u>0?'Die Zählung war besser als der Vergleich.':o<0?'Die Zählung war schlechter als der Vergleich.':'Kein Vorsprung gegenüber dem Vergleich nachweisbar.','urteil oben'));
+    app.append(box);
+  }
+  if(zt){
+    const box=el('div','','box');
+    box.append(el('h2','Rückwärtstest mit Zielzonen'),el('p','Treffer, sobald der Kurs den Rand der nächsten Zielzone berührt. '+zt.fristen['90'].faelle.toLocaleString('de-DE')+' Prognosen, '+tag(zt.von)+' bis '+tag(zt.bis),'klein'));
+    for(const f of ['90','180']){
+      const w=zt.fristen[f];
+      reihe(box,'Trefferquote, '+f+' Tage',proz(w.quote),'preis'); reihe(box,'Vergleich mit anderen Aktien',proz(w.zufall));
+    }
+    const vs=Object.values(zt.fristen).map(w=>w.vorsprung_spanne);
+    box.append(el('p',vs.every(v=>v[0]>0)?'Die Zählung war besser als der Vergleich.':vs.every(v=>v[1]<0)?'Die Zählung war schlechter als der Vergleich.':'Höhere Quote, weil die Ziele näher liegen. Kein Vorsprung gegenüber dem Vergleich nachweisbar.','urteil oben'));
     app.append(box);
   }
   if(!b){app.append(el('p','Das Tagebuch hat noch keine Einträge.'));return}
