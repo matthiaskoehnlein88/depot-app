@@ -162,6 +162,11 @@ input.neu{border-color:var(--acc)}
 :focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .kopfleiste{display:flex;justify-content:space-between}
 summary{font-size:1.25rem;font-weight:700;cursor:pointer}
+.zone{fill:var(--sz);opacity:.13;stroke:var(--sz);stroke-width:.6}.zone.erste{opacity:.3}
+.zyk{fill:none;stroke:#64d2ff;stroke-width:1.6}.zyk.vor{stroke-dasharray:3 3}
+svg .t-zyk{fill:#64d2ff}
+.ziele .reihe{flex-wrap:wrap}.ziele .reihe>span:last-child{margin-left:auto}
+.chip.hit{margin-left:10px;background:rgba(77,163,255,.14)}
 </style>
 </head>
 <body>
@@ -236,28 +241,34 @@ function ziele(a){  // mit Abstand zum aktuellen Kurs
   if(!z.children.length) z.append(el('div','Kein Kursziel gesetzt'));
   return z;
 }
-// Möglicher weiterer Verlauf nach üblichen Fibonacci-Verhältnissen: [Welle, Handelstage ab heute, Kurs]
+// Möglicher weiterer Verlauf mit Zielzonen: [Welle, Handelstage ab heute, Mitte, naher Rand, ferner Rand]
+// Zonen in Fibonacci-Vielfachen, gleiche Werte wie ZONEN in wellen.py (Repository depot)
+const ZONEN={2:[[.5,.786],[.786,.95]],3:[[1,1.618],[1.618,2.618]],4:[[.236,.5],[.5,.786]],5:[[.618,1],[1,1.618]]};
 function prognose(punkte){
   const p=punkte.map(q=>q[1]), k=p.length-1;
   if(k<2) return [];
-  const d=p[1]>p[0]?1:-1, w1=Math.abs(p[1]-p[0]), richtung=k%2?d:-d;
-  const laenge=k===4?Math.abs(p[3]-p[2]):w1;
-  const e=p.slice(0,k);
-  e[k]=[...{2:[0.618,0.786],3:[1.618,2.618],4:[0.382,0.5],5:[1,1.618]}[k]].map(f=>p[k-1]+richtung*f*laenge)
-    .find(z=>(z-p[k])*richtung>0)??p[k];
-  for(let j=k+1;j<=5;j++){
-    if(j===3) e[3]=e[2]+d*1.618*w1;
-    if(j===4){e[4]=e[3]-d*0.382*Math.abs(e[3]-e[2]); if((e[4]-e[1])*d<=0) e[4]=(e[3]+e[1])/2}
-    if(j===5){const w3=Math.abs(e[3]-e[2]); e[5]=e[4]+d*(w3>=w1?w1:0.9*w3)}
+  const d=p[1]>p[0]?1:-1, w1=Math.abs(p[1]-p[0]), e=p.slice(0,k), zonen=[];
+  for(let j=k;j<=5;j++){
+    const r=j%2?d:-d, w3=j>3?Math.abs(e[3]-e[2]):0, laenge=j===4?w3:w1;
+    const grenze=j===4?e[1]:j===5&&w3<w1?e[4]+r*w3:null;  // Elliott-Regeln
+    const kappe=x=>grenze==null?x:r>0?Math.min(x,grenze):Math.max(x,grenze);
+    const z=ZONEN[j].map(f=>f.map(x=>kappe(e[j-1]+r*x*laenge))).find(([a,b])=>a!==b&&b>0&&(j>k||(b-p[k])*r>0));
+    if(z) zonen.push([j,...z]);
+    e[j]=z?(z[0]+z[1])/2:p[k];
+    if(!z&&j>k) return aus();
   }
-  const a=0.382*Math.abs(e[5]-e[0]), A=e[5]-d*a, B=A+d*0.5*a;
-  const dauer=Math.min(Math.max((punkte[k][0]-punkte[0][0])/k,10),40);
-  let t=0; const aus=[];
-  for(const [name,wert,anteil] of [...e.map((w,j)=>[j,w,1]).slice(k),['A',A,.7],['B',B,.6],['C',B-d*a,.7]]){
-    if(!(wert>0)) break;
-    t+=dauer*anteil; aus.push([name,t,wert]);
+  {const g=Math.abs(e[5]-e[0]), a=e[5]-d*.309*g, b=a+d*.5*.309*g, z=(n,x,y)=>zonen.push([n,x,y]);
+   z('A',e[5]-d*.236*g,e[5]-d*.382*g); z('B',a+d*.382*.309*g,a+d*.618*.309*g); z('C',e[5]-d*.382*g,e[5]-d*.618*g);}
+  function aus(){
+    const dauer=Math.min(Math.max((punkte[k][0]-punkte[0][0])/k,10),40);
+    let t=0; const l=[];
+    for(const [n,a,b] of zonen){
+      if(!(a>0&&b>0)) break;
+      t+=dauer*({A:.7,B:.6,C:.7}[n]??1); l.push([n,t,(a+b)/2,a,b]);
+    }
+    return l;
   }
-  return aus;
+  return aus();
 }
 const merkwahl=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
 function aenderung(a){  // letzter Kurs gegen Vortag
@@ -281,22 +292,24 @@ function chart(a,orig=a){
   const tage=a.tage&&a.tage.length===v.length?a.tage:null;
   const pts=a.punkte||[], n=v.length;
   const datum=(i,o)=>new Date(tage[i]+'T12:00:00').toLocaleDateString('de-DE',o);
-  const geld=kurs;
+  const geld=kurs, bereich=q=>geld(Math.min(q[3],q[4]))+' bis '+geld(Math.max(q[3],q[4]));
   const box=el('div','','chart'), wahl=el('div','','wahl'), info=el('div','','info'), flaeche=el('div');
   const schalter=el('div','','wahl schalter'), liste=el('div','','box ziele');
   const karte=el('div','','karte'); karte.append(info,flaeche,wahl,schalter); box.append(karte,liste);
   const szenarien=[['Hauptzählung','haupt',a.punkte],['Alternative','alt',a.alt_punkte]]
     .map(([name,kl,p])=>({name,kl,p,ziele:p?.length>2?prognose(p):[]}))
     .filter(x=>x.ziele.length);
+  const zy=a.zyklus&&tage&&tage.indexOf(a.zyklus.tag)>=0?a.zyklus:null, ZH=58;  // Zykluskurve unter dem Verlauf
+  const zw=t=>Math.cos(2*Math.PI*t/zy.periode-zy.phase), zref=zy?tage.indexOf(zy.tag):0;
   let zaehlung=lies('zaehlung','haupt');  // haupt, alt oder aus
-  if(zaehlung!=='aus'&&!szenarien.some(x=>x.kl===zaehlung)) zaehlung='haupt';
+  if(zaehlung!=='aus'&&!szenarien.some(x=>x.kl===zaehlung)) zaehlung=szenarien[0]?.kl??'haupt';
   const krypto=/-(USD|EUR)$/.test(a.symbol);  // Krypto handelt täglich
   const spannen=krypto?[['3M',91],['6M',182],['1J',365],['2J',n]]:[['3M',63],['6M',126],['1J',252],['2J',n]];
   const noetig=pts.length?n-pts[0][0]+10:126;
   let aktiv=(spannen.find(s=>s[1]>=noetig)||spannen[3])[0];
   function male(){
     const laenge=Math.min(spannen.find(s=>s[0]===aktiv)[1],n), s=n-laenge;
-    const W=Math.max(360,Math.round(flaeche.clientWidth/1.15)),H=Math.round(Math.min(Math.max(W*0.62,280),420))+(szenarien.length?60:0),L=2,R=48,O=14,U=22;
+    const W=Math.max(360,Math.round(flaeche.clientWidth/1.15)),H=Math.round(Math.min(Math.max(W*0.62,280),420))+(szenarien.length?60:0)+(zy?ZH:0),L=2,R=48,O=14,U=22+(zy?ZH:0);
     const teil=v.slice(s);
     const akt=a.kurs!=null?a.kurs:v[n-1];
     let mn=Math.min(akt,...teil), mx=Math.max(akt,...teil);
@@ -308,7 +321,7 @@ function chart(a,orig=a){
     for(const l of linien) if(l[1]>mn-h*0.35&&l[1]<mx+h*0.35){mn=Math.min(mn,l[1]);mx=Math.max(mx,l[1])}
     const rand=(mx-mn)*0.07||1; mn-=rand; mx+=rand;
     const zukunft=aktive.length?Math.round((W-L-R)*0.4):0;
-    for(const sz of aktive) for(const q of sz.ziele){mn=Math.min(mn,q[2]-rand);mx=Math.max(mx,q[2]+rand)}
+    for(const sz of aktive) for(const q of sz.ziele){mn=Math.min(mn,q[3]-rand*.4,q[4]-rand*.4);mx=Math.max(mx,q[3]+rand*.4,q[4]+rand*.4)}
     mn=Math.max(mn,0);
     const x=i=>L+(i-s)/(laenge-1)*(W-L-R-zukunft);
     const tmax=Math.max(1,...aktive.map(z=>z.ziele[z.ziele.length-1][1]));
@@ -362,6 +375,12 @@ function chart(a,orig=a){
     }
     const belegt=[];  // Kreise nicht übereinander setzen
     for(const sz of aktive){
+      let von=0;
+      for(const [name,t,,nah,fern] of sz.ziele){  // Zielzonen als Flächen
+        const erste=von===0, x1=xz(von), x2=Math.min(xz(t)+(erste?4:7),W-R-1), oben=y(Math.max(nah,fern));
+        svg.append(sv('rect',{class:'zone '+sz.kl+(erste?' erste':''),x:erste?x1:(x1+x2)/2-2,y:oben,width:Math.max(erste?x2-x1:(x2-x1)/2+2,6),height:Math.max(y(Math.min(nah,fern))-oben,3),rx:4}));
+        von=t;
+      }
       svg.append(sv('polyline',{class:'pl '+sz.kl,points:[[0,akt],...sz.ziele.map(q=>[q[1],q[2]])].map(([t,w])=>`${xz(t).toFixed(1)},${y(w).toFixed(1)}`).join(' ')}));
       let vor=akt;
       for(const [name,t,wert] of sz.ziele){
@@ -372,6 +391,18 @@ function chart(a,orig=a){
         svg.append(sv('circle',{class:'pk '+sz.kl,cx,cy,r:7}));
         text(name,{class:'pt '+sz.kl,x:cx,y:cy+3.3,'text-anchor':'middle'});
       }
+    }
+    if(zy){  // Sinuskurve: Vergangenheit und Fortschreibung auf derselben Zeitachse
+      const mitte=H-U+18+(ZH-14)/2, hz=(ZH-30)/2, zyy=w=>mitte-w*hz, pkt=[];
+      for(let i=s;i<n;i++) pkt.push([x(i),zw(i-zref)]);
+      const heute=n-1-zref, zug2=l=>l.map(([u,w])=>`${u.toFixed(1)},${zyy(w).toFixed(1)}`).join(' ');
+      svg.append(sv('line',{class:'g',x1:L,x2:W-R,y1:mitte,y2:mitte}),sv('polyline',{class:'zyk',points:zug2(pkt)}));
+      if(zukunft){
+        const vor=[]; for(let t=0;t<=tmax;t+=tmax/60) vor.push([xz(t),zw(heute+t)]);
+        svg.append(sv('polyline',{class:'zyk vor',points:zug2(vor)}));
+      }
+      text('Zyklus '+zy.periode+' Tage',{class:'marke t-zyk',x:L+2,y:H-U+13});
+      text('Hoch',{class:'achse',x:W-R+5,y:zyy(1)+3.5}); text('Tief',{class:'achse',x:W-R+5,y:zyy(-1)+3.5});
     }
     const ky=y(akt);
     svg.append(sv('line',{class:'al',x1:L,x2:W-R,y1:ky,y2:ky}));
@@ -402,8 +433,7 @@ function chart(a,orig=a){
         const w=von[2]+(zu[2]-von[2])*Math.min((t-von[1])/(zu[1]-von[1]||1),1);
         setze(xz(Math.min(t,zu[1])),y(w));
         const welle=(typeof zu[0]==='number'?'Welle ':'Korrektur ')+zu[0];
-        info.textContent=nah?welle+': Ziel '+geld(zu[2])+' '+wae(a)
-          :welle+' · hier ca. '+geld(w)+' · Ziel '+geld(zu[2])+' '+wae(a);
+        info.textContent=welle+' · Zone '+bereich(zu)+' '+wae(a)+(nah?'':' · hier ca. '+geld(w));
         return;
       }
       const i=Math.round(Math.min(Math.max((px-L)/(W-L-R-zukunft),0),1)*(laenge-1))+s;
@@ -414,24 +444,27 @@ function chart(a,orig=a){
     svg.addEventListener('pointerleave',ev=>{if(ev.pointerType!=='mouse') return;senk.setAttribute('visibility','hidden');punkt.setAttribute('visibility','hidden');zeigen()});
     flaeche.replaceChildren(svg); zeigen();
     wahl.querySelectorAll('button').forEach(b=>b.className=b.textContent===aktiv?'an':'');
-    liste.replaceChildren(el('h2','Mögliche Kursziele'));
+    liste.replaceChildren(el('h2','Zielzonen'));
     for(const sz of aktive){
       liste.append(el('div',sz.name,'szname '+sz.kl));
-      for(const [name,,wert] of sz.ziele){
+      for(const q0 of sz.ziele){
+        const [name,,,nah,fern]=q0;
         const titel=(typeof name==='number'?'Welle ':'Korrektur ')+name;
-        const o=prognose(sz.kl==='alt'?orig.alt_punkte:orig.punkte).find(q=>q[0]===name)?.[2];
-        const z=el('div','','reihe'), rechts=el('span'); rechts.append(document.createTextNode(geld(wert)+' '+wae(a)));
-        if(o){
+        const o=prognose(sz.kl==='alt'?orig.alt_punkte:orig.punkte).find(q=>q[0]===name)?.[3];  // Alarm am nahen Rand
+        const z=el('div','','reihe'), rechts=el('span'); rechts.append(document.createTextNode(bereich(q0)+' '+wae(a)));
+        const drin=q0===sz.ziele[0]&&(akt-nah)*(akt-fern)<=0;
+        if(drin) rechts.append(el('span','Kurs ist in der Zone','chip hit'));
+        else if(o){
           const w=rund(o), da=w===orig.ziel_oben||w===orig.ziel_unten;
           const b=el('button',da?'✓ aktiv':'+ Alarm','alarm'); b.type='button'; b.disabled=da;
-          b.setAttribute('aria-label',da?titel+': Alarm ist gesetzt':'Alarm für '+titel+' setzen');
-          b.onclick=()=>{vorgabe={symbol:a.symbol,oben:o>orig.kurs,wert:w,titel};location.hash='edit/'+encodeURIComponent(a.symbol)};
+          b.setAttribute('aria-label',da?titel+': Alarm ist gesetzt':'Alarm am Rand der Zone für '+titel+' setzen');
+          b.onclick=()=>{vorgabe={symbol:a.symbol,oben:o>orig.kurs,wert:w,titel:titel+' (Rand der Zone)'};location.hash='edit/'+encodeURIComponent(a.symbol)};
           rechts.append(b);
         }
         z.append(el('span',titel),rechts); liste.append(z);
       }
     }
-    liste.append(el('p','Modellrechnung mit üblichen Fibonacci-Verhältnissen, keine Prognose mit Gewähr. Wann ein Ziel erreicht wird, ist offen.','klein'));
+    liste.append(el('p','Der Alarm meldet sich, sobald der Kurs den ersten Rand der Zone erreicht. Modellrechnung mit üblichen Fibonacci-Verhältnissen, im Rückwärtstest nicht besser als Zufall.','klein'));
     liste.hidden=!aktive.length;
   }
   for(const sz of szenarien){
@@ -742,6 +775,23 @@ function wellenbox(a,orig){
   }
   return box;
 }
+function zyklusbox(a){
+  const z=a.zyklus; if(!z) return null;
+  const box=el('div','','box'), reihe=(l,w)=>{const e=el('div','','reihe');e.append(el('span',l),el('span',w));box.append(e)};
+  const monat=t=>new Date(t+'T12:00:00').toLocaleDateString('de-DE',{month:'long',year:'numeric'});
+  const auf=z.hoch<z.tief, erste=a.punkte?.length>2?prognose(a.punkte).find(q=>q[0]===a.punkte.length-1):null, fest=z.zufall!=null&&z.zufall<=.05;
+  box.append(el('h2','Zyklus'),el('p','Der stabilste Takt in den Kursen dauert rund '+z.periode+' Handelstage. Die Kurve '+(auf?'steigt':'fällt')+' gerade.'));
+  const folge=[['Nächstes Hoch',z.hoch],['Nächstes Tief',z.tief]].sort((p,q)=>p[1].localeCompare(q[1]));
+  for(const [n,t] of folge) reihe(n,'etwa '+monat(t));
+  reihe('Stabilität',z.stabil.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2}));
+  if(z.zufall!=null) reihe('So stabil auch bei Zufallskursen',Math.round(z.zufall*100)+' % der Fälle');
+  if(erste){
+    const hoch=erste[2]>a.punkte[a.punkte.length-2][1];
+    box.append(el('p',hoch===auf?'Passt zur Zielzone der Hauptzählung.':'Widerspricht der Zielzone der Hauptzählung.','urteil oben'));
+  }
+  box.append(el('p',fest?'Der Takt ist stabiler als bei Zufallskursen. Ob er weiterläuft, ist trotzdem offen.':'Schwach: Einen so stabilen Takt findet man auch in zufälligen Kursen leicht.','klein'));
+  return box;
+}
 function analysebox(a){  // a in Anzeigewährung
   const k=a.analyse; if(!k) return null;
   const f=a.umgerechnet?kurs_eur(a.umgerechnet)/kurs_eur(a.waehrung):1;
@@ -800,6 +850,7 @@ function detail(sym){
   const c=chart(a,orig); if(c) links.append(c);
   if(a.umgerechnet) links.append(el('p','Umgerechnet zum heutigen Wechselkurs. Ziele gibst du weiter in '+a.umgerechnet+' ein.','klein'));
   const wb=wellenbox(a,orig); if(wb) rechts.append(wb);
+  const zb=zyklusbox(a); if(zb) rechts.append(zb);
   const an=analysebox(a); if(an) rechts.append(an);
   if(!an&&a.erklaerung){const b=el('div','','box');b.append(el('h2','KI-Erklärung'),el('p',a.erklaerung),el('p','Vom '+a.ki_datum+(a.ki_aktuell?'':' (Zählung hat sich seitdem geändert)'),'klein'));rechts.append(b)}
   const fd=fundamental(a); if(fd) rechts.append(fd);
@@ -824,16 +875,17 @@ function trefferseite(){
   kopf();
   if(buch) return trefferinhalt(app);
   app.append(el('p','Wird geladen …'));
-  Promise.all([hole('prognosen.json'),hole('rueckblick.json'),hole('zonentest.json')]).then(([b,k,zt])=>{
-    buch={b,k,zt};
+  Promise.all([hole('prognosen.json'),hole('rueckblick.json'),hole('zonentest.json'),hole('zyklustest.json')]).then(([b,k,zt,zk])=>{
+    buch={b,k,zt,zk};
     if(location.hash==='#trefferquote'){kopf();trefferinhalt(app)}
   }).catch(e=>{if(location.hash==='#trefferquote'){kopf();app.append(el('p','Nicht abrufbar: '+e.message,'warn'))}});
 }
 function trefferinhalt(app){
-  const {b,k,zt}=buch;
-  app.append(el('p','Eine Prognose trifft zu, wenn der Schlusskurs das Ziel vor der Ungültig-Marke erreicht. Nach '+(b?.frist_tage??90)+' Tagen gilt sie als abgelaufen. Zum Vergleich läuft dieselbe Wette am selben Tag auf andere Aktien.'));
-  if(b) for(const [art,titel] of [['regel','Zählung nach Regeln'],['ki','KI-Zählung']]){
-    const s=b.statistik[art], box=el('div','','box'); box.append(el('h2',titel+' (seit 23.12.2026)'));
+  const {b,k,zt,zk}=buch;
+  app.append(el('p','Eine Zielzone zählt als Treffer, wenn der Kurs ihren ersten Rand berührt, bevor er den Beginn der laufenden Welle durchbricht. Nach '+(b?.frist_tage??90)+' Tagen gilt die Prognose als abgelaufen. Zum Vergleich läuft dieselbe Wette am selben Tag auf andere Aktien.'));
+  if(b) for(const [art,titel] of [['zone','Zielzonen nach Regeln'],['zone_ki','Zielzonen der KI'],['regel','Feste Ziele (frühere Rechnung)']]){
+    const s=b.statistik[art]; if(!s) continue;
+    const box=el('div','','box'); box.append(el('h2',titel));
     if(s.treffer+s.falsch<30) box.append(el('p','Noch zu wenige entschiedene Prognosen für ein Urteil.','klein'));
     reihe(box,'Trefferquote',proz(s.quote),'preis'); reihe(box,'Vergleich mit anderen Aktien',proz(s.zufall));
     reihe(box,'Treffer',s.treffer); reihe(box,'Falsch',s.falsch); reihe(box,'Abgelaufen',s.abgelaufen); reihe(box,'Laufen noch',s.laufend);
@@ -858,15 +910,22 @@ function trefferinhalt(app){
     box.append(el('p',vs.every(v=>v[0]>0)?'Die Zählung war besser als der Vergleich.':vs.every(v=>v[1]<0)?'Die Zählung war schlechter als der Vergleich.':'Höhere Quote, weil die Ziele näher liegen. Kein Vorsprung gegenüber dem Vergleich nachweisbar.','urteil oben'));
     app.append(box);
   }
+  if(zk){
+    const box=el('div','','box'), m=zk.mit_wellen, [u,o]=m.vorsprung_spanne;
+    box.append(el('h2','Hilft der Zyklus?'),el('p','Rückwärtstest: Trefferquote der Zielzonen, '+m.faelle.toLocaleString('de-DE')+' Prognosen, 90 Tage','klein'));
+    reihe(box,'Zyklus passt zur Zone',proz(m.quote_passt),'preis'); reihe(box,'Zyklus widerspricht',proz(m.quote_passt_nicht));
+    box.append(el('p',u>0?'Passende Zyklen haben die Trefferquote erhöht.':o<0?'Passende Zyklen haben die Trefferquote sogar gesenkt.':'Kein Nutzen des Zyklus nachweisbar.','urteil oben'));
+    app.append(box);
+  }
   if(!b){app.append(el('p','Das Tagebuch hat noch keine Einträge.'));return}
-  const eigene=new Set((depot||[]).map(a=>a.symbol)), neu=[...b.eintraege].sort((x,y)=>y.datum.localeCompare(x.datum));
+  const eigene=new Set((depot||[]).map(a=>a.symbol)), neu=b.eintraege.filter(e=>e.art.startsWith('zone')).sort((x,y)=>y.datum.localeCompare(x.datum));
   for(const [titel,l] of [['Deine Aktien',neu.filter(e=>eigene.has(e.symbol))],['Testaktien',neu.filter(e=>!eigene.has(e.symbol))]]){
     if(!l.length) continue;
     const box=el('details','','box'), kopfz=el('summary',titel+' ('+l.length+')'); box.append(kopfz); box.open=titel==='Deine Aktien';
     for(const e of l){
       const z=el('div','','reihe'), li=el('div'), re=el('div','','rechtsb'), erg=e.ergebnis;
-      li.append(el('div',e.name+(e.art==='ki'?' · KI':'')),el('div',(e.richtung>0?'Aufwärts':'Abwärts')+', Kurs '+kurs(e.kurs)+' am '+tag(e.datum),'klein'));
-      re.append(el('div',{treffer:'Treffer',falsch:'Falsch',abgelaufen:'Abgelaufen'}[erg]??'Läuft',erg==='treffer'?'plus':erg==='falsch'?'minus':'grau'),el('div','Ziel '+kurs(e.ziel),'klein'),el('div','Ungültig '+kurs(e.marke),'klein'));
+      li.append(el('div',e.name+(e.art==='zone_ki'?' · KI':'')),el('div',(e.richtung>0?'Aufwärts':'Abwärts')+', Kurs '+kurs(e.kurs)+' am '+tag(e.datum),'klein'));
+      re.append(el('div',{treffer:'Treffer',falsch:'Falsch',abgelaufen:'Abgelaufen'}[erg]??'Läuft',erg==='treffer'?'plus':erg==='falsch'?'minus':'grau'),el('div','Zone '+kurs(Math.min(e.ziel,e.ziel_fern))+' bis '+kurs(Math.max(e.ziel,e.ziel_fern)),'klein'),el('div','Falsch bei '+kurs(e.marke),'klein'));
       z.append(li,re); box.append(z);
     }
     app.append(box);
