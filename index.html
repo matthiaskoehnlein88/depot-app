@@ -169,6 +169,7 @@ svg .t-zyk{fill:var(--zyklus)}
 .chip.hit{margin-left:10px;background:rgba(0,113,227,.09)}
 .logo{display:flex;align-items:center;gap:9px;margin:0 0 10px;font-size:13px;font-weight:600;color:var(--mut);grid-column:1/-1}
 .logo img{width:40px;height:40px;border-radius:10px}
+html,body{overflow-x:clip}
 </style>
 </head>
 <body>
@@ -990,7 +991,16 @@ async function start(){
   }
 }
 start();
-addEventListener('hashchange',()=>zeige());
+// Seitenwechsel: tiefer hinein gleitet von rechts, zurück von links
+const ebene=h=>h===''?0:h.startsWith('depot/')||h==='trefferquote'||h==='depot-neu'?1:h.startsWith('edit/')?3:2;
+let seite=decodeURIComponent(location.hash.slice(1));
+addEventListener('hashchange',()=>{
+  const vor=seite; seite=decodeURIComponent(location.hash.slice(1));
+  zeige();
+  if(!daten||matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const dx=ebene(seite)<ebene(vor)?-36:36;
+  document.getElementById('app').animate([{opacity:0,transform:`translateX(${dx}px)`},{opacity:1,transform:'none'}],{duration:320,easing:'cubic-bezier(.22,.8,.3,1)'});
+});
 // Beim Zurückkehren in die App nachladen, wenn der Stand älter als 2 Minuten ist
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&daten&&token()&&Date.now()-geladen>120000) start()});
 </script>
