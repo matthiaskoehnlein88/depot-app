@@ -167,6 +167,8 @@ summary{font-size:1.25rem;font-weight:700;cursor:pointer}
 svg .t-zyk{fill:var(--zyklus)}
 .ziele .reihe{flex-wrap:wrap}.ziele .reihe>span:last-child{margin-left:auto}
 .chip.hit{margin-left:10px;background:rgba(0,113,227,.09)}
+.logo{display:flex;align-items:center;gap:9px;margin:0 0 10px;font-size:13px;font-weight:600;color:var(--mut);grid-column:1/-1}
+.logo img{width:40px;height:40px;border-radius:10px}
 </style>
 </head>
 <body>
@@ -595,9 +597,13 @@ function liste(){
   const um=el('a','Depot umbenennen oder löschen','link'); um.href='#depot-edit'; app.append(um);
 }
 const zum_depot=()=>'#depot/'+aktuell().id;
+function logo(){
+  const d=el('div','','logo'), b=el('img'); b.src='apple-touch-icon.png?v=2'; b.alt='';
+  d.append(b,el('span','Made by Köhnlein')); return d;
+}
 function uebersicht(){
   const app=document.getElementById('app'); app.replaceChildren(); app.className='raster';
-  app.append(el('h1','Meine Musterdepots'),standzeile());
+  app.append(logo(),el('h1','Meine Musterdepots'),standzeile());
   const [z,r]=summen_in();
   const alle=depots.map(d=>aktien(d.id).filter(a=>inEuro(a)!=null)).filter(l=>l.length);
   if(alle.length>1){
@@ -948,7 +954,7 @@ function anmelden(hinweis){
   daten=depot=null;
   const app=document.getElementById('app'); app.replaceChildren(); app.className='form';
   const form=el('form');
-  app.append(el('h1','Mein Musterdepot'),el('p','Nur mit deinem GitHub-Token sichtbar.'),form);
+  app.append(logo(),el('h1','Mein Musterdepot'),el('p','Nur mit deinem GitHub-Token sichtbar.'),form);
   const t=feld(form,'GitHub-Token','','github_pat_…','password');
   form.append(el('button','Anmelden'));
   if(hinweis) form.append(el('p',hinweis));
