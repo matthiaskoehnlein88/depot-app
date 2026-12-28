@@ -162,6 +162,7 @@ input.neu{border-color:var(--acc)}
 :focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .kopfleiste{display:flex;justify-content:space-between}
 summary{font-size:1.25rem;font-weight:700;cursor:pointer}
+.lang{--sz:#a3246b}.lz{fill:#a3246b;opacity:.1}.lz.z2{opacity:.2}.lz.zc{fill:none;opacity:1;stroke:#a3246b;stroke-width:1.2;stroke-dasharray:4 3}.lw{fill:none;stroke:#a3246b;stroke-width:1.4;stroke-dasharray:5 3}.ld{fill:#a3246b}svg .t-lang{fill:#a3246b}.wahl[hidden]{display:none}
 .zone{fill:var(--sz);opacity:.12;stroke:var(--sz);stroke-width:.8}.zone.erste{opacity:.24}
 .zyk{fill:none;stroke:var(--zyklus);stroke-width:1.6}.zyk.vor{stroke-dasharray:3 3}
 svg .t-zyk{fill:var(--zyklus)}
@@ -305,13 +306,86 @@ function chart(a,orig=a){
     .filter(x=>x.ziele.length);
   const zy=a.zyklus&&tage&&tage.indexOf(a.zyklus.tag)>=0?a.zyklus:null, ZH=58;  // Zykluskurve unter dem Verlauf
   const zw=t=>Math.cos(2*Math.PI*t/zy.periode-zy.phase), zref=zy?tage.indexOf(zy.tag):0;
-  let zaehlung=lies('zaehlung','haupt');  // haupt, alt oder aus
-  if(zaehlung!=='aus'&&!szenarien.some(x=>x.kl===zaehlung)) zaehlung=szenarien[0]?.kl??'haupt';
+  const lang=a.lang?.wochen?.length>20&&a.lang.ruecklauf<1?a.lang:null;
+  let zaehlung=lies('zaehlung','haupt');  // haupt, alt, lang oder aus
+  if(zaehlung!=='aus'&&!(zaehlung==='lang'&&lang)&&!szenarien.some(x=>x.kl===zaehlung)) zaehlung=szenarien[0]?.kl??'haupt';
   const krypto=/-(USD|EUR)$/.test(a.symbol);  // Krypto handelt täglich
   const spannen=krypto?[['3M',91],['6M',182],['1J',365],['2J',n]]:[['3M',63],['6M',126],['1J',252],['2J',n]];
   const noetig=pts.length?n-pts[0][0]+10:126;
   let aktiv=(spannen.find(s=>s[1]>=noetig)||spannen[3])[0];
+  // Langfristbild: Wochenkurse mit großem Anstieg und Korrekturzonen, Kursachse logarithmisch
+  function male_lang(){
+    const f=a.umgerechnet?kurs_eur(a.umgerechnet)/kurs_eur(a.waehrung):1, g=x=>rund(x*f), zeit=t=>Date.parse(t+'T12:00:00');
+    const akt=a.kurs??g(lang.wochen[lang.wochen.length-1][1]), pk=lang.wochen.map(([t,w])=>[zeit(t),g(w)]);
+    const jetzt=Math.max(pk[pk.length-1][0],a.kurs!=null&&tage?zeit(tage[n-1]):0);
+    if(pk[pk.length-1][0]===jetzt) pk[pk.length-1][1]=akt; else pk.push([jetzt,akt]);
+    const zonen=[['Übliche Korrekturzone','Üblich',lang.zone,'z1'],['Tiefe Korrekturzone','Tief',lang.tief,'z2']];
+    if(lang.abc) zonen.push(['Ziel einer Welle C','Welle C',lang.abc.c,'zc']);
+    const W=Math.max(360,Math.round(flaeche.clientWidth/1.15)), H=Math.round(Math.min(Math.max(W*.62,280),420))+60;
+    const L=2, R=Math.max(48,geld(akt).length*6+10), O=16, U=22, platz=Math.round((W-L-R)*.2);
+    const alle=[...pk.map(q=>q[1]),...zonen.flatMap(z=>z[2].map(g))], lo=Math.log(Math.min(...alle))-.2, ho=Math.log(Math.max(...alle))+.12;
+    const t0=pk[0][0], x=t=>L+(t-t0)/(jetzt-t0)*(W-L-R-platz), y=w=>O+(ho-Math.log(w))/(ho-lo)*(H-O-U);
+    const svg=sv('svg',{viewBox:`0 0 ${W} ${H}`,class:akt>=pk[0][1]?'auf':'ab'});
+    const text=(t,attrs)=>{const e=sv('text',attrs);e.textContent=t;svg.append(e);return e};
+    const stufen=[]; for(let e=Math.floor(lo/Math.LN10);e<=ho/Math.LN10;e++) for(const m of [1,1.5,2,3,5,7]) stufen.push(m*10**e);
+    let letzte=1e9;
+    for(const w of stufen) if(Math.log(w)>lo&&Math.log(w)<ho&&letzte-y(w)>26){
+      letzte=y(w); svg.append(sv('line',{class:'g',x1:L,x2:W-R,y1:y(w),y2:y(w)}));
+      if(Math.abs(y(w)-y(akt))>12) text((+w.toPrecision(2)).toLocaleString('de-DE'),{class:'achse',x:W-R+5,y:y(w)+3.5});
+    }
+    const jahr0=new Date(t0).getFullYear(), jahre=new Date(jetzt).getFullYear()-jahr0, sprung=jahre>6?2:1;
+    for(let j=jahr0+1;j<=jahr0+jahre;j+=sprung) text(j,{class:'achse',x:x(Date.parse(j+'-01-01')),y:H-6,'text-anchor':'middle'});
+    const th=zeit(lang.hoch[0]);
+    for(const [,kurz,[p,q],kl] of zonen){
+      const oben=y(g(Math.max(p,q))), hoehe=y(g(Math.min(p,q)))-oben, x1=kl==='zc'?W-R-platz*.55:x(th);
+      svg.append(sv('rect',{class:'lz '+kl,x:x1,y:oben,width:W-R-1-x1,height:Math.max(hoehe,3),rx:4}));
+      if(kl==='zc') text(kurz,{class:'marke t-lang',x:W-R-5,y:oben+hoehe-5,'text-anchor':'end'});
+      else text(kurz,{class:'marke t-lang',x:x1+5,y:oben+hoehe-5});
+    }
+    svg.append(sv('polyline',{class:'k',points:pk.map(([t,w])=>`${x(t).toFixed(1)},${y(w).toFixed(1)}`).join(' ')}));
+    const wende=[['Start',lang.start],['Hoch',lang.hoch],...(lang.abc?[['A',lang.abc.a],['B',lang.abc.b]]:[])].map(([m,[t,w]])=>[m,zeit(t),g(w)]);
+    const weg=[...wende]; if(!lang.abc||zeit(lang.tiefst[0])>wende[wende.length-1][1]) weg.push(['',zeit(lang.tiefst[0]),g(lang.tiefst[1])]);
+    svg.append(sv('polyline',{class:'lw',points:weg.map(q=>`${x(q[1]).toFixed(1)},${y(q[2]).toFixed(1)}`).join(' ')}));
+    for(const [m,t,w] of wende){
+      const oben=m==='Hoch'||m==='B';
+      svg.append(sv('circle',{class:'ld',cx:x(t),cy:y(w),r:3}));
+      text(m,{class:'marke t-lang',x:x(t),y:y(w)+(oben?-7:14),'text-anchor':'middle'});
+    }
+    const ky=y(akt);
+    svg.append(sv('line',{class:'al',x1:L,x2:W-R,y1:ky,y2:ky}),sv('circle',{class:'jetzt',cx:x(jetzt),cy:ky,r:3.5}),sv('rect',{class:'kbox',x:W-R+1,y:ky-9,width:R-1,height:18,rx:9}));
+    text(geld(akt),{class:'kt',x:W-R/2+1,y:ky+3.5,'text-anchor':'middle'});
+    const senk=sv('line',{class:'z',y1:O,y2:H-U,visibility:'hidden'}), punkt=sv('circle',{class:'zp',r:4,visibility:'hidden'});
+    svg.append(senk,punkt);
+    const ruhe=()=>{info.textContent='Aktueller Kurs: '+geld(akt)+' '+wae(a)+' · Wochenkurse, logarithmisch'};
+    const fahre=ev=>{
+      const r=svg.getBoundingClientRect(), t=t0+((ev.clientX-r.left)/r.width*W-L)/(W-L-R-platz)*(jetzt-t0);
+      const q=pk.reduce((b,c)=>Math.abs(c[0]-t)<Math.abs(b[0]-t)?c:b);
+      senk.setAttribute('x1',x(q[0])); senk.setAttribute('x2',x(q[0])); punkt.setAttribute('cx',x(q[0])); punkt.setAttribute('cy',y(q[1]));
+      for(const e of [senk,punkt]) e.setAttribute('visibility','visible');
+      info.textContent=new Date(q[0]).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric'})+' · Schlusskurs '+geld(q[1])+' '+wae(a);
+    };
+    svg.addEventListener('pointerdown',fahre); svg.addEventListener('pointermove',fahre);
+    svg.addEventListener('pointerleave',ev=>{if(ev.pointerType!=='mouse') return;for(const e of [senk,punkt]) e.setAttribute('visibility','hidden');ruhe()});
+    flaeche.replaceChildren(svg); ruhe(); wahl.hidden=true; liste.hidden=false;
+    liste.replaceChildren(el('h2','Langfrist-Zonen'));
+    for(const [titel,,z] of zonen){
+      const o=Math.max(...z), u=Math.min(...z), zl=el('div','','reihe'), re=el('span'), k=orig.kurs, w=rund(o);
+      re.append(document.createTextNode(geld(g(u))+' bis '+geld(g(o))+' '+wae(a)));
+      if(k!=null&&k<=o&&k>=u) re.append(el('span','Kurs ist in der Zone','chip hit'));
+      else if(k!=null&&k<u) re.append(el('span','Kurs liegt darunter','chip grau'));
+      else if(k!=null){
+        const da=w===orig.ziel_unten, b=el('button',da?'✓ aktiv':'+ Alarm','alarm'); b.type='button'; b.disabled=da;
+        b.setAttribute('aria-label',titel+(da?': Alarm ist gesetzt':': Alarm am oberen Rand setzen'));
+        b.onclick=()=>{vorgabe={symbol:a.symbol,oben:false,wert:w,titel:titel+' (oberer Rand)'};location.hash='edit/'+encodeURIComponent(a.symbol)};
+        re.append(b);
+      }
+      zl.append(el('span',titel),re); liste.append(zl);
+    }
+    liste.append(el('p','Die Zonen gelten für die Korrektur nach dem letzten großen Hoch. Im Rückwärtstest war kein Vorsprung nachweisbar.','klein'));
+  }
   function male(){
+    if(zaehlung==='lang') return male_lang();
+    wahl.hidden=false;
     const laenge=Math.min(spannen.find(s=>s[0]===aktiv)[1],n), s=n-laenge;
     const akt=a.kurs!=null?a.kurs:v[n-1];
     const W=Math.max(360,Math.round(flaeche.clientWidth/1.15)),H=Math.round(Math.min(Math.max(W*0.62,280),420))+(szenarien.length?60:0)+(zy?ZH:0),L=2,R=Math.max(48,geld(akt).length*6+10),O=14,U=22+(zy?ZH:0);  // breiteres Kursschild bei großen Zahlen
@@ -471,11 +545,12 @@ function chart(a,orig=a){
     liste.append(el('p','Der Alarm meldet sich, sobald der Kurs den ersten Rand der Zone erreicht. Modellrechnung mit üblichen Fibonacci-Verhältnissen, im Rückwärtstest nicht besser als Zufall.','klein'));
     liste.hidden=!aktive.length;
   }
-  for(const sz of szenarien){
+  const ansichten=[...szenarien,...(lang?[{name:'Langfristig',kl:'lang'}]:[])];
+  for(const sz of ansichten){
     const b=el('button',sz.name,sz.kl+(sz.kl===zaehlung?' an':'')); b.type='button';
     b.onclick=()=>{
       zaehlung=zaehlung===sz.kl?'aus':sz.kl; merkwahl('zaehlung',zaehlung);
-      schalter.querySelectorAll('button').forEach((e,i)=>e.classList.toggle('an',szenarien[i].kl===zaehlung));
+      schalter.querySelectorAll('button').forEach((e,i)=>e.classList.toggle('an',ansichten[i].kl===zaehlung));
       male();
     };
     schalter.append(b);
