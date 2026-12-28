@@ -784,6 +784,31 @@ function wellenbox(a,orig){
   }
   return box;
 }
+function langbox(a){  // a in Anzeigewährung, Werte aus langfrist.py
+  const l=a.lang; if(!l) return null;
+  const box=el('div','','box'), reihe=(n,w)=>{const e=el('div','','reihe');e.append(el('span',n),el('span',w));box.append(e)};
+  box.append(el('h2','Langfristbild'));
+  if(l.grund){
+    box.append(el('p',l.grund==='kurz'?'Noch nicht möglich: Dafür braucht es mindestens drei Jahre Kurse.':'Kein klarer mehrjähriger Anstieg gefunden, an dem sich eine Korrektur messen lässt.'));
+    return box;
+  }
+  const f=a.umgerechnet?kurs_eur(a.umgerechnet)/kurs_eur(a.waehrung):1, g=x=>kurs(x*f), w=' '+wae(a);
+  const spanne=z=>g(Math.min(...z))+' bis '+g(Math.max(...z))+w, monat=t=>new Date(t+'T12:00:00').toLocaleDateString('de-DE',{month:'long',year:'numeric'});
+  const r=l.ruecklauf, pro=Math.round(r*100);
+  box.append(el('p','Großer Anstieg von '+g(l.start[1])+' ('+monat(l.start[0])+') bis '+g(l.hoch[1])+w+' ('+monat(l.hoch[0])+'). '
+    +(pro<1?'Seitdem gab es keinen nennenswerten Rücklauf.':'Danach fiel er bis auf '+g(l.tiefst[1])+w+'. Das ist ein Rücklauf von '+Math.min(pro,100)+' %, logarithmisch gemessen.')));
+  box.append(el('p',r>=1?'Der ganze Anstieg ist aufgezehrt. Die Zonen gelten nicht mehr.':r>=.786?'Der Rücklauf ist tiefer als üblich. Unter '+g(l.start[1])+w+' wäre der Anstieg ganz aufgezehrt.'
+    :r>=.618?'Die übliche Korrekturzone ist durchlaufen, der Kurs war schon in der tiefen Zone.':r>=.382?'Der Kurs hat die übliche Korrekturzone erreicht.':'Die übliche Korrekturzone ist noch nicht erreicht. Sie gilt nur, falls eine größere Korrektur kommt.','urteil'));
+  if(r<1){
+    reihe('Übliche Korrekturzone',spanne(l.zone)); reihe('Tiefe Korrekturzone',spanne(l.tief));
+    if(l.abc){
+      reihe('Ziel einer Welle C',spanne(l.abc.c));
+      box.append(el('p','Welle C ist gerechnet ab der Erholung bis '+g(l.abc.b[1])+w+' ('+monat(l.abc.b[0])+'). Steigt der Kurs darüber, ist dieses Ziel hinfällig.','klein oben'));
+    }
+  }
+  box.append(el('p','Rechnung nach Fibonacci, keine Vorhersage. Wie tief es wirklich geht, ist offen.','klein'));
+  return box;
+}
 function zyklusbox(a){
   const z=a.zyklus; if(!z) return null;
   const box=el('div','','box'), reihe=(l,w)=>{const e=el('div','','reihe');e.append(el('span',l),el('span',w));box.append(e)};
@@ -859,6 +884,7 @@ function detail(sym){
   const c=chart(a,orig); if(c) links.append(c);
   if(a.umgerechnet) links.append(el('p','Umgerechnet zum heutigen Wechselkurs. Ziele gibst du weiter in '+a.umgerechnet+' ein.','klein'));
   const wb=wellenbox(a,orig); if(wb) rechts.append(wb);
+  const lb=langbox(a); if(lb) rechts.append(lb);
   const zb=zyklusbox(a); if(zb) rechts.append(zb);
   const an=analysebox(a); if(an) rechts.append(an);
   if(!an&&a.erklaerung){const b=el('div','','box');b.append(el('h2','KI-Erklärung'),el('p',a.erklaerung),el('p','Vom '+a.ki_datum+(a.ki_aktuell?'':' (Zählung hat sich seitdem geändert)'),'klein'));rechts.append(b)}
