@@ -802,7 +802,7 @@ function langbox(a){  // a in Anzeigewährung, Werte aus langfrist.py
   if(r<1){
     reihe('Übliche Korrekturzone',spanne(l.zone)); reihe('Tiefe Korrekturzone',spanne(l.tief));
     if(l.abc){
-      reihe('Ziel einer Welle C',spanne(l.abc.c));
+      reihe('Ziel einer Welle C'+(l.tiefst[1]<=Math.max(...l.abc.c)?' · schon erreicht':''),spanne(l.abc.c));
       box.append(el('p','Welle C ist gerechnet ab der Erholung bis '+g(l.abc.b[1])+w+' ('+monat(l.abc.b[0])+'). Steigt der Kurs darüber, ist dieses Ziel hinfällig.','klein oben'));
     }
   }
