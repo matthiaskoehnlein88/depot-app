@@ -926,6 +926,20 @@ function trefferinhalt(app){
     reihe(box,'Treffer',s.treffer); reihe(box,'Falsch',s.falsch); reihe(box,'Abgelaufen',s.abgelaufen); reihe(box,'Laufen noch',s.laufend);
     app.append(box);
   }
+  for(const p of b?.fremd??[]){  // vorab festgehaltene Prognosen anderer Analysten
+    const box=el('div','','box'), g=x=>x.toLocaleString('de-DE',{maximumFractionDigits:0})+' '+p.waehrung;
+    const wort={treffer:'Eingetroffen',falsch:'Nicht eingetroffen',laufend:'Läuft'};
+    box.append(el('h2',p.name+': '+p.quelle),el('p',p.text));
+    reihe(box,'Stand',wort[p.status]+(p.status_datum?' am '+tag(p.status_datum):''),p.status==='treffer'?'plus':p.status==='falsch'?'minus':'grau');
+    if(p.kurs) reihe(box,'Kurs am '+tag(p.datum),g(p.kurs));
+    if(p.aktuell) reihe(box,'Kurs am '+tag(p.stand),g(p.aktuell));
+    reihe(box,'Eingetroffen bei',g(p.ziel)); reihe(box,'Falsch bei Schlusskurs '+(p.ziel<p.grenze?'über':'unter'),g(p.grenze));
+    if(p.zufall!=null) reihe(box,'Chance bei reinem Zufall','rund '+Math.round(p.zufall)+' %');
+    reihe(box,'Zwischenstand '+tag(p.zwischenstand),p.halbzeit?wort[p.halbzeit.status]+', '+g(p.halbzeit.kurs):'offen');
+    const quelle=el('a','Zum Video','link'); quelle.href=p.link; quelle.target='_blank'; quelle.rel='noopener';
+    box.append(el('p','Prognose vom '+tag(p.datum)+', eingetragen am '+tag(p.festgehalten)+'. Die Falsch-Grenze ist aus dem Video abgeleitet, eine Frist wurde dort nicht genannt.','klein'),quelle);
+    app.append(box);
+  }
   if(k){
     const g=k.gesamt, box=el('div','','box'), [u,o]=g.vorsprung_spanne??[null,null];
     box.append(el('h2','Rückwärtstest nach Regeln'),el('p',g.faelle.toLocaleString('de-DE')+' Prognosen auf '+k.aktien+' Aktien, '+tag(k.von)+' bis '+tag(k.bis),'klein'));
