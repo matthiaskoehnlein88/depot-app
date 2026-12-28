@@ -162,7 +162,7 @@ input.neu{border-color:var(--acc)}
 :focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .kopfleiste{display:flex;justify-content:space-between}
 summary{font-size:1.25rem;font-weight:700;cursor:pointer}
-.lang{--sz:#a3246b}.lz{fill:#a3246b;opacity:.1}.lz.z2{opacity:.2}.lz.zc{fill:none;opacity:1;stroke:#a3246b;stroke-width:1.2;stroke-dasharray:4 3}.lw{fill:none;stroke:#a3246b;stroke-width:1.4;stroke-dasharray:5 3}.ld{fill:#a3246b}svg .t-lang{fill:#a3246b}.wahl[hidden]{display:none}
+.lang{--sz:#a3246b}.lz{fill:#a3246b;opacity:.1}.lz.z2{opacity:.2}.lz.zc{fill:none;opacity:1;stroke:#a3246b;stroke-width:1.2;stroke-dasharray:4 3}.lw{fill:none;stroke:#a3246b;stroke-width:1.4;stroke-dasharray:5 3}.ld{fill:#a3246b}svg .t-lang{fill:#a3246b}.wahl[hidden]{display:none}.wahl.reiter{margin:14px 0 0}.wahl.reiter button{flex:1 1 auto;width:auto;padding:9px 4px;font-size:.84rem;white-space:nowrap}
 .zone{fill:var(--sz);opacity:.12;stroke:var(--sz);stroke-width:.8}.zone.erste{opacity:.24}
 .zyk{fill:none;stroke:var(--zyklus);stroke-width:1.6}.zyk.vor{stroke-dasharray:3 3}
 svg .t-zyk{fill:var(--zyklus)}
@@ -300,7 +300,7 @@ function chart(a,orig=a){
   const geld=kurs, bereich=q=>geld(Math.min(q[3],q[4]))+' bis '+geld(Math.max(q[3],q[4]));
   const box=el('div','','chart'), wahl=el('div','','wahl'), info=el('div','','info'), flaeche=el('div');
   const schalter=el('div','','wahl schalter'), liste=el('div','','box ziele');
-  const karte=el('div','','karte'); karte.append(info,flaeche,wahl,schalter); box.append(karte,liste);
+  const karte=el('div','','karte'); karte.append(info,flaeche,wahl,schalter); box.append(karte); box.zonen=liste;  // Liste steht im Reiter „Wellen“
   const szenarien=[['Hauptzählung','haupt',a.punkte],['Alternative','alt',a.alt_punkte]]
     .map(([name,kl,p])=>({name,kl,p,ziele:p?.length>2?prognose(p):[]}))
     .filter(x=>x.ziele.length);
@@ -944,6 +944,22 @@ function fundamental(a){
   if(f.text&&!alt) box.append(el('h2','KI-Einschätzung'),el('p',f.text),el('p','Vom '+tag(f.text_datum),'klein'));
   return box;
 }
+function reiter(ziel,liste){  // Kästen in Reitern, nur Reiter mit Inhalt; die Wahl gilt für alle Aktien
+  liste=liste.map(([n,k])=>[n,k.filter(Boolean)]).filter(([,k])=>k.length);
+  if(!liste.length) return;
+  const leiste=el('div','','wahl reiter'), inhalt=el('div','','reiterinhalt'); leiste.setAttribute('role','tablist');
+  const zeig=name=>{
+    for(const b of leiste.children){const an=b.textContent===name;b.className=an?'an':'';b.setAttribute('aria-selected',an)}
+    inhalt.replaceChildren(...liste.find(([n])=>n===name)[1]);
+  };
+  for(const [name] of liste){
+    const b=el('button',name); b.type='button'; b.setAttribute('role','tab');
+    b.onclick=()=>{merkwahl('reiter',name);zeig(name)}; leiste.append(b);
+  }
+  if(liste.length>1) ziel.append(leiste);
+  ziel.append(inhalt);
+  const wahl=lies('reiter',''); zeig(liste.some(([n])=>n===wahl)?wahl:liste[0][0]);
+}
 function detail(sym){
   const orig=aktien().find(x=>x.symbol===sym);
   if(!orig) return uebersicht();
@@ -958,12 +974,11 @@ function detail(sym){
   app.append(oben,umschalter(),spalten); links.append(kopf); const pos=position(orig); if(pos) links.append(pos); links.append(ziele(a));
   const c=chart(a,orig); if(c) links.append(c);
   if(a.umgerechnet) links.append(el('p','Umgerechnet zum heutigen Wechselkurs. Ziele gibst du weiter in '+a.umgerechnet+' ein.','klein'));
-  const wb=wellenbox(a,orig); if(wb) rechts.append(wb);
-  const lb=langbox(a); if(lb) rechts.append(lb);
-  const zb=zyklusbox(a); if(zb) rechts.append(zb);
-  const an=analysebox(a); if(an) rechts.append(an);
-  if(!an&&a.erklaerung){const b=el('div','','box');b.append(el('h2','KI-Erklärung'),el('p',a.erklaerung),el('p','Vom '+a.ki_datum+(a.ki_aktuell?'':' (Zählung hat sich seitdem geändert)'),'klein'));rechts.append(b)}
-  const fd=fundamental(a); if(fd) rechts.append(fd);
+  const erkl=()=>{
+    if(!a.erklaerung) return null;
+    const b=el('div','','box');b.append(el('h2','KI-Erklärung'),el('p',a.erklaerung),el('p','Vom '+a.ki_datum+(a.ki_aktuell?'':' (Zählung hat sich seitdem geändert)'),'klein'));return b;
+  };
+  reiter(rechts,[['Wellen',[c?.zonen,wellenbox(a,orig),langbox(a)]],['KI-Analyse',[analysebox(a)??erkl()]],['Fundamental',[fundamental(a)]],['Zyklus',[zyklusbox(a)]]]);
   if(a.fehler) rechts.append(el('p','Letzter Abruf fehlgeschlagen. Prüfe das Börsenkürzel.'));
   if(a.neu) rechts.append(el('p','Kurs und Analyse kommen mit dem nächsten Lauf. Lade die Seite in ein paar Minuten neu.'));
   const b=el('a','Anzahl und Ziele bearbeiten oder Aktie entfernen','link'); b.href='#edit/'+encodeURIComponent(a.symbol); rechts.append(b);
