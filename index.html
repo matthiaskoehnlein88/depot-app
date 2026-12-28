@@ -910,13 +910,13 @@ function trefferseite(){
   kopf();
   if(buch) return trefferinhalt(app);
   app.append(el('p','Wird geladen …'));
-  Promise.all([hole('prognosen.json'),hole('rueckblick.json'),hole('zonentest.json'),hole('zyklustest.json')]).then(([b,k,zt,zk])=>{
-    buch={b,k,zt,zk};
+  Promise.all([hole('prognosen.json'),hole('rueckblick.json'),hole('zonentest.json'),hole('zyklustest.json'),hole('langfristtest.json')]).then(([b,k,zt,zk,lt])=>{
+    buch={b,k,zt,zk,lt};
     if(location.hash==='#trefferquote'){kopf();trefferinhalt(app)}
   }).catch(e=>{if(location.hash==='#trefferquote'){kopf();app.append(el('p','Nicht abrufbar: '+e.message,'warn'))}});
 }
 function trefferinhalt(app){
-  const {b,k,zt,zk}=buch;
+  const {b,k,zt,zk,lt}=buch;
   app.append(el('p','Eine Zielzone zählt als Treffer, wenn der Kurs ihren ersten Rand berührt, bevor er den Beginn der laufenden Welle durchbricht. Nach '+(b?.frist_tage??90)+' Tagen gilt die Prognose als abgelaufen. Zum Vergleich läuft dieselbe Wette am selben Tag auf andere Aktien.'));
   if(b) for(const [art,titel] of [['zone','Zielzonen nach Regeln'],['zone_ki','Zielzonen der KI'],['regel','Feste Ziele (frühere Rechnung)']]){
     const s=b.statistik[art]; if(!s) continue;
@@ -950,6 +950,21 @@ function trefferinhalt(app){
     box.append(el('h2','Hilft der Zyklus?'),el('p','Rückwärtstest: Trefferquote der Zielzonen, '+m.faelle.toLocaleString('de-DE')+' Prognosen, 90 Tage','klein'));
     reihe(box,'Zyklus passt zur Zone',proz(m.quote_passt),'preis'); reihe(box,'Zyklus widerspricht',proz(m.quote_passt_nicht));
     box.append(el('p',u>0?'Passende Zyklen haben die Trefferquote erhöht.':o<0?'Passende Zyklen haben die Trefferquote sogar gesenkt.':'Kein Nutzen des Zyklus nachweisbar.','urteil oben'));
+    app.append(box);
+  }
+  if(lt){
+    const box=el('div','','box');
+    box.append(el('h2','Halten die Langfrist-Zonen?'),el('p','Rückwärtstest auf '+lt.aktien+' Aktien, '+tag(lt.von)+' bis '+tag(lt.bis)+'. Gehalten heißt: Nach dem Eintritt in die Zone steigt der Kurs so weit, wie es bis zur Unterkante gewesen wäre, bevor er darunter fällt.','klein'));
+    for(const [art,name] of [['zone','Übliche Korrekturzone'],['tief','Tiefe Korrekturzone'],['c','Ziel einer Welle C']]){
+      const w=lt.arten[art]; if(!w) continue;
+      const [u,o]=w.vorsprung_spanne;
+      box.append(el('h2',name));
+      reihe(box,'Gehalten',proz(w.quote),'preis'); reihe(box,'Vergleich mit anderen Aktien',proz(w.vergleich));
+      reihe(box,'Gehalten / Durchbrochen / Offen',[w.gehalten,w.durchbrochen,w.offen].join(' / '));
+      reihe(box,'Kurs nach einem Jahr',(w.ertrag>0?'+':'')+proz(w.ertrag)); reihe(box,'Andere Aktien im selben Jahr',(w.ertrag_vergleich>0?'+':'')+proz(w.ertrag_vergleich));
+      box.append(el('p',u>0?'Die Zone war besser als der Vergleich.':o<0?'Die Zone war schlechter als der Vergleich.':'Kein Vorsprung gegenüber dem Vergleich nachweisbar.','urteil oben'));
+    }
+    box.append(el('p','Die Testaktien sind große Firmen, die es heute noch gibt. Pleiten fehlen, die Werte sind deshalb eher zu gut. Krypto ist nicht dabei.','klein'));
     app.append(box);
   }
   if(!b){app.append(el('p','Das Tagebuch hat noch keine Einträge.'));return}
