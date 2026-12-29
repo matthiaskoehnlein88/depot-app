@@ -28,6 +28,10 @@ a{color:inherit;text-decoration:none}
 .reihe{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);padding:10px 0;font-variant-numeric:tabular-nums}
 .preis{font-size:1.25rem;font-weight:700;font-variant-numeric:tabular-nums}
 .klein{color:var(--mut);font-size:.9rem}
+.quartale{width:100%;border-collapse:collapse;font-size:.85rem;font-variant-numeric:tabular-nums}
+.quartale th,.quartale td{text-align:right;padding:9px 0 9px 8px;border-bottom:1px solid var(--line)}
+.quartale th{color:var(--mut);font-weight:400;vertical-align:bottom}.quartale td{white-space:nowrap}
+.quartale th:first-child,.quartale td:first-child{text-align:left;padding-left:0}
 .hit{color:var(--acc);font-weight:700}
 .pfeil{color:var(--mut);font-size:1.4rem}
 .zurueck{color:var(--acc);display:inline-block;padding:6px 0;margin-bottom:10px;font-size:1.05rem}
@@ -951,8 +955,38 @@ function fundamental(a){
       ['Dividendenrendite','dividende',x=>n(x)+' %']]){
     const z=el('div','','reihe'); z.append(el('span',name),el('span',w[k]==null||(k==='kgv_erwartet'&&w[k]<1)?'keine Angabe':form(w[k]))); box.append(z);
   }
+  const v=(f.verlauf||[]).slice(-5).reverse(), s=f.schaetzung||{}, t=f.termine||{};
+  const reihe=(l,r)=>{const z=el('div','','reihe'); z.append(el('span',l),el('span',r)); box.append(z)};
+  const vz=x=>(x>0?'+':x<0?'−':'')+n(Math.abs(x))+'\u00a0%';
+  if(v.length>1){
+    const klein=x=>x==null?'–':(x<0?'−':'')+gross(Math.abs(x)), tb=el('table','','quartale'), cash=v.some(q=>q[3]!=null);
+    const zeile=(tagname,l)=>{const r=el('tr'); for(const x of cash?l:l.slice(0,3)) r.append(el(tagname,x)); return r};
+    tb.append(zeile('th',['Quartal bis','Umsatz','Gewinn','Freier Cashflow']));
+    for(const q of v) tb.append(zeile('td',[new Date(q[0]+'T12:00:00').toLocaleDateString('de-DE',{month:'2-digit',year:'numeric'}),...q.slice(1).map(klein)]));
+    box.append(el('h2','Quartalsverlauf'),tb,el('p',(f.fw?'In '+f.fw+'. ':'')+'– heißt: von Yahoo nicht geliefert.','klein'));
+  }
+  if(s.jahr||s.naechstes||s.ziel||s.getroffen){
+    box.append(el('h2','Erwartungen der Analysten'));
+    for(const [k,name] of [['jahr','dieses Jahr'],['naechstes','nächstes Jahr']]) if(s[k]){
+      if(s[k].umsatz!=null) reihe('Umsatz '+name,vz(s[k].umsatz));
+      if(s[k].gewinn!=null) reihe('Gewinn je Aktie '+name,vz(s[k].gewinn));
+    }
+    if(s.trend90!=null) reihe('Gewinnschätzung seit 90 Tagen',vz(s.trend90));
+    if(s.getroffen) reihe('Erwartung erreicht oder übertroffen',s.getroffen[0]+' von '+s.getroffen[1]+' Quartalen');
+    if(s.ziel){
+      const u=a.umgerechnet?kurs_eur(a.umgerechnet)/kurs_eur(a.waehrung):1;
+      reihe('Kursziel im Schnitt',kurs(s.ziel[1]*u)+' '+wae(a));
+      reihe('Spanne der Kursziele',kurs(s.ziel[0]*u)+' bis '+kurs(s.ziel[2]*u)+' '+wae(a));
+    }
+    box.append(el('p','Geschäftsjahre, die vom Kalenderjahr abweichen können. Kursziele von Analysten liegen oft daneben.','klein'));
+  }
+  if(t.zahlen||t.exdividende){
+    box.append(el('h2','Termine'));
+    if(t.zahlen) reihe('Nächste Quartalszahlen',(t.geschaetzt?'voraussichtlich ':'')+tag(t.zahlen));
+    if(t.exdividende) reihe('Ex-Dividenden-Tag',tag(t.exdividende));
+  }
   box.append(el('p','Quelle: Yahoo Finance, Stand '+tag(f.stand)+(f.quartal?', letztes Quartal bis '+tag(f.quartal):''),'klein'));
-  if(f.text&&!alt) box.append(el('h2','KI-Einschätzung'),el('p',f.text),el('p','Vom '+tag(f.text_datum),'klein'));
+  if(f.text&&!alt) box.append(el('h2','KI-Einschätzung'),...f.text.split(/\n\s*\n/).map(x=>el('p',x)),el('p','Vom '+tag(f.text_datum),'klein'));
   return box;
 }
 function reiter(ziel,liste){  // Kästen in Reitern, nur Reiter mit Inhalt; die Wahl gilt für alle Aktien
@@ -980,6 +1014,11 @@ function detail(sym){
   const kopf=el('div','','titel'), zeile=el('div','','kursz'); zeile.append(el('span',preis(a),'gross'));
   const ae=aenderung(a); if(ae) zeile.append(ae);
   kopf.append(el('h1',a.name),el('div',orig.symbol,'klein'),zeile);
+  const qz=a.fund?.termine?.zahlen;  // Hinweis in den zwei Wochen vor den Quartalszahlen
+  if(qz){
+    const tage=Math.round((new Date(qz+'T12:00:00')-new Date().setHours(12,0,0,0))/864e5);
+    if(tage>=0&&tage<=14) kopf.append(el('p','Quartalszahlen '+(a.fund.termine.geschaetzt?'voraussichtlich ':'')+(tage===0?'heute':tage===1?'morgen':'in '+tage+' Tagen'),'hinweis'));
+  }
   const links=el('div'), rechts=el('div','','rechts'), spalten=el('div','','spalten'); spalten.append(links,rechts);
   const oben=el('div','','kopfleiste'), be=el('a','Bearbeiten','zurueck'); be.href='#edit/'+encodeURIComponent(a.symbol); oben.append(z,be);
   app.append(oben,umschalter(),spalten); links.append(kopf); const pos=position(orig); if(pos) links.append(pos); links.append(ziele(a));
