@@ -609,7 +609,10 @@ function gewinnzeile(g,cls){
   return el('div',v+betrag(Math.abs(g.wert)/r)+' '+z+' ('+v+betrag(Math.abs(g.wert)/g.kauf*100)+' %)',cls+(g.wert>=0?' plus':' minus'));
 }
 function position(a){  // a in Originalwährung
-  if(!(a.anzahl>0)) return null;
+  if(!(a.anzahl>0)){  // ohne Stückzahl: Gewinn je Stück
+    const g=gewinn({...a,anzahl:1}); if(!g) return null;
+    const gz=gewinnzeile(g,'klein'); gz.append(el('span',' je Stück seit Kauf','grau')); return gz;
+  }
   const s=zeigbar(a), box=el('div');
   let t=stueck(a.anzahl)+' Stück';
   if(s.kurs!=null) t+=' · '+betrag(a.anzahl*s.kurs)+' '+wae(s);
@@ -781,7 +784,7 @@ function formular(sym){
   const u=feld(form,'Ziel unten in '+(alt?.waehrung||'der Währung der Aktie')+' (freiwillig)',alt?.ziel_unten!=null?zahl(alt.ziel_unten):'');
   const o=feld(form,'Ziel oben in '+(alt?.waehrung||'der Währung der Aktie')+' (freiwillig)',alt?.ziel_oben!=null?zahl(alt.ziel_oben):'');
   const m=feld(form,'Anzahl Stück (freiwillig)',alt?.anzahl!=null?stueck(alt.anzahl):'');
-  const p=feld(form,'Kaufkurs je Stück (freiwillig)',alt?.kaufkurs!=null?zahl(alt.kaufkurs):'');
+  const p=feld(form,'Kaufkurs je Stück'+(alt?' (freiwillig)':''),alt?.kaufkurs!=null?zahl(alt.kaufkurs):'',alt?'':'leer = aktueller Kurs');
   const kw=el('select');
   for(const [wert,name] of [['EUR','Euro'],['orig','Währung der Aktie'+(alt?.waehrung?' ('+alt.waehrung+')':'')]]){
     const op=el('option',name); op.value=wert; kw.append(op);
@@ -827,7 +830,15 @@ function formular(sym){
     if(Number.isNaN(anzahl)){meldung.textContent='Anzahl bitte als Zahl größer 0 eingeben oder leer lassen.';return}
     if(Number.isNaN(kaufkurs)){meldung.textContent='Kaufkurs bitte als Zahl eingeben oder leer lassen.';return}
     const eintrag={symbol,depot:aktuell().id,name,ziel_oben:zo,ziel_unten:zu,anzahl,kaufkurs,kaufwaehrung:kw.value};
-    los(l=>l.some(a=>a.symbol===symbol&&im_depot(a))?l.map(a=>a.symbol===symbol&&im_depot(a)?eintrag:a):[...l,eintrag],
+    const fertig=l=>{  // leerer Kaufkurs: neue Aktien bekommen auf dem Server den aktuellen Kurs (kaufkurs.py)
+      if(kaufkurs!=null) return eintrag;
+      if(!alt) return {...eintrag,kauf_auto:true};
+      const da=l.find(a=>a.symbol===symbol&&im_depot(a));
+      if(alt.kaufkurs!=null||!da) return eintrag;  // bewusst geleert
+      if(da.kaufkurs!=null) return {...eintrag,kaufkurs:da.kaufkurs,kaufwaehrung:da.kaufwaehrung};
+      return da.kauf_auto?{...eintrag,kauf_auto:true}:eintrag;
+    };
+    los(l=>l.some(a=>a.symbol===symbol&&im_depot(a))?l.map(a=>a.symbol===symbol&&im_depot(a)?fertig(l):a):[...l,fertig(l)],
         (alt?'Geändert: ':'Neu: ')+name);
   };
   if(weg) weg.onclick=()=>{
