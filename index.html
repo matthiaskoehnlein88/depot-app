@@ -28,6 +28,7 @@ a{color:inherit;text-decoration:none}
 .reihe{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);padding:10px 0;font-variant-numeric:tabular-nums}
 .preis{font-size:1.25rem;font-weight:700;font-variant-numeric:tabular-nums}
 .klein{color:var(--mut);font-size:.9rem}
+.insiderwert{text-align:right;white-space:nowrap}
 .quartale{width:100%;border-collapse:collapse;font-size:.85rem;font-variant-numeric:tabular-nums}
 .quartale th,.quartale td{text-align:right;padding:9px 0 9px 8px;border-bottom:1px solid var(--line)}
 .quartale th{color:var(--mut);font-weight:400;vertical-align:bottom}.quartale td{white-space:nowrap}
@@ -989,6 +990,33 @@ function fundamental(a){
   if(f.text&&!alt) box.append(el('h2','KI-Einschätzung'),...f.text.split(/\n\s*\n/).map(x=>el('p',x)),el('p','Vom '+tag(f.text_datum),'klein'));
   return box;
 }
+function insiderbox(a){
+  const i=a.insider;
+  if(!i) return null;
+  const box=el('div','','box'), n=x=>x.toLocaleString('de-DE',{maximumFractionDigits:1});
+  box.append(el('h2','Insidergeschäfte, 6 Monate'));
+  if(i.keine){box.append(el('p','Für diese Aktie gibt es bei der US-Börsenaufsicht keine Insidermeldungen.','klein'));return box}
+  const usd=x=>(x>=1e9?n(x/1e9)+' Mrd.':x>=1e6?n(x/1e6)+' Mio.':Math.round(x).toLocaleString('de-DE'))+' USD';
+  const leute=x=>x===1?'1 Person':x+' Personen';
+  const reihe=(l,r,cls)=>{const z=el('div','','reihe'); z.append(el('span',l),el('span',r,cls)); box.append(z)};
+  const summe=s=>!s.personen?'keine':leute(s.personen)+(s.wert?' · '+usd(s.wert):'');
+  if(i.gruppe>1) box.append(el('p','Auffällig: '+leute(i.gruppe)+' haben innerhalb von 30 Tagen gekauft.','hinweis'));
+  reihe('Käufe',summe(i.kauf),i.kauf.personen?'plus':'');
+  reihe('Verkäufe',summe(i.verkauf));
+  if(i.verkauf.wert&&i.verkauf.plan) reihe('davon vorab geplant',Math.round(i.verkauf.plan/i.verkauf.wert*100)+' %');
+  const name=w=>w===w.toUpperCase()?w.toLowerCase().replace(/(^|[\s'-])\S/g,c=>c.toUpperCase()):w;
+  if(i.liste.length) box.append(el('h2','Letzte Geschäfte'));
+  for(const h of i.liste){
+    const z=el('div','','reihe'), l=el('span'), r=el('span','','insiderwert');
+    l.append(el('div',name(h.wer)),el('div',[new Date(h.tag+'T12:00:00').toLocaleDateString('de-DE'),h.titel||{rat:'Verwaltungsrat',gross:'Großaktionär'}[h.rolle]].filter(Boolean).join(' · '),'klein'));
+    r.append(el('div',h.art==='P'?'Kauf':h.plan?'Verkauf, geplant':'Verkauf',h.art==='P'?'plus':''),el('div',h.wert?usd(h.wert):h.stueck.toLocaleString('de-DE')+' Stück','klein'));
+    z.append(l,r); box.append(z);
+  }
+  if(i.kauf.ohne_wert+i.verkauf.ohne_wert) box.append(el('p','Wo der Betrag fehlt, war der Preis nicht angegeben oder nicht mit dem Kurs vergleichbar. Solche Geschäfte fehlen in den Summen.','klein'));
+  if(i.offen) box.append(el('p','Noch nicht alle Meldungen gelesen, der Rest folgt mit dem nächsten Lauf.','klein'));
+  box.append(el('p','Käufe mit eigenem Geld sind das stärkere Signal. Verkäufe haben oft private Gründe. Aktienvergütung und Optionen zählen nicht mit. Quelle: SEC (Form 4), Stand '+new Date(i.stand+'T12:00:00').toLocaleDateString('de-DE'),'klein'));
+  return box;
+}
 function reiter(ziel,liste){  // Kästen in Reitern, nur Reiter mit Inhalt; die Wahl gilt für alle Aktien
   liste=liste.map(([n,k])=>[n,k.filter(Boolean)]).filter(([,k])=>k.length);
   if(!liste.length) return;
@@ -1028,7 +1056,7 @@ function detail(sym){
     if(!a.erklaerung) return null;
     const b=el('div','','box');b.append(el('h2','KI-Erklärung'),el('p',a.erklaerung),el('p','Vom '+a.ki_datum+(a.ki_aktuell?'':' (Zählung hat sich seitdem geändert)'),'klein'));return b;
   };
-  reiter(rechts,[['Wellen',[c?.zonen,wellenbox(a,orig),langbox(a)]],['KI-Analyse',[analysebox(a)??erkl()]],['Fundamental',[fundamental(a)]],['Zyklus',[zyklusbox(a)]]]);
+  reiter(rechts,[['Wellen',[c?.zonen,wellenbox(a,orig),langbox(a)]],['KI-Analyse',[analysebox(a)??erkl()]],['Fundamental',[fundamental(a),insiderbox(a)]],['Zyklus',[zyklusbox(a)]]]);
   if(a.fehler) rechts.append(el('p','Letzter Abruf fehlgeschlagen. Prüfe das Börsenkürzel.'));
   if(a.neu) rechts.append(el('p','Kurs und Analyse kommen mit dem nächsten Lauf. Lade die Seite in ein paar Minuten neu.'));
   const b=el('a','Anzahl und Ziele bearbeiten oder Aktie entfernen','link'); b.href='#edit/'+encodeURIComponent(a.symbol); rechts.append(b);
