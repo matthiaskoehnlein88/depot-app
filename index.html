@@ -962,8 +962,8 @@ function fundamental(a){
     const klein=x=>x==null?'–':(x<0?'−':'')+gross(Math.abs(x)), tb=el('table','','quartale'), cash=v.some(q=>q[3]!=null);
     const zeile=(tagname,l)=>{const r=el('tr'); for(const x of cash?l:l.slice(0,3)) r.append(el(tagname,x)); return r};
     tb.append(zeile('th',['Quartal bis','Umsatz','Gewinn','Freier Cashflow']));
-    for(const q of v) tb.append(zeile('td',[new Date(q[0]+'T12:00:00').toLocaleDateString('de-DE',{month:'2-digit',year:'numeric'}),...q.slice(1).map(klein)]));
-    box.append(el('h2','Quartalsverlauf'),tb,el('p',(f.fw?'In '+f.fw+'. ':'')+'– heißt: von Yahoo nicht geliefert.','klein'));
+    for(const q of v) tb.append(zeile('td',[new Date(q[0]+'T12:00:00').toLocaleDateString('de-DE',{month:'2-digit',year:'numeric'}),...q.slice(1).map((x,i)=>klein(x)+((f.sec||[]).some(l=>l[0]===q[0]&&l[1]===i+1)?'*':''))]));
+    box.append(el('h2','Quartalsverlauf'),tb,el('p',(f.fw?'In '+f.fw+'. ':'')+(v.some(q=>q.slice(1,cash?4:3).includes(null))?'– heißt: nicht geliefert. ':'')+(f.sec?.length?'* von der US-Börsenaufsicht SEC.':''),'klein'));
   }
   if(s.jahr||s.naechstes||s.ziel||s.getroffen){
     box.append(el('h2','Erwartungen der Analysten'));
