@@ -88,6 +88,7 @@ button.weg{color:var(--rot);background:var(--card);border:1px solid var(--line)}
 .treffer button{display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left;margin:4px 0 0;padding:12px 14px;font-weight:400;color:var(--fg);background:var(--card)}
 .treffer .klein{white-space:nowrap}
 .schild{display:inline-block;padding:4px 12px;border-radius:999px;font-size:.85rem;font-weight:600;margin-bottom:6px;background:var(--wahl);color:var(--mut)}
+.ampel-gruen{background:rgba(22,163,74,.12);color:var(--kurs)}.ampel-gelb{background:rgba(255,159,10,.16);color:var(--orange)}.ampel-rot{background:rgba(215,0,21,.1);color:var(--rot)}
 .marke-vorsichtig{color:var(--orange)}.marke-konstruktiv{color:var(--kurs)}
 .box .reihe span:last-child{text-align:right}
 .box strong{color:var(--fg)}
@@ -875,6 +876,24 @@ function wellenbox(a,orig){
   }
   return box;
 }
+const AMPEL={gruen:['Technik stützt die Zählung','gruen'],gelb:['Technik uneinheitlich','gelb'],rot:['Technik widerspricht der Zählung','rot']};
+function ampelbox(a){  // Regeln in technik.py
+  const t=a.technik; if(!t?.haupt) return null;
+  const box=el('div','','box'), s=t.signale, h=t.haupt, alt=t.alt;
+  const n=x=>Math.abs(x).toLocaleString('de-DE',{maximumFractionDigits:1})+' %';
+  const linie=([w,x])=>w?n(x)+(x>0?' darüber':' darunter'):'fast gleichauf';
+  const [text,farbe]=AMPEL[h.farbe];
+  box.append(el('h2','Technik-Ampel'),el('span',text,'schild ampel-'+farbe));
+  box.append(el('p','Die laufende Welle zeigt '+(h.richtung>0?'aufwärts':'abwärts')+'. Ein Haken heißt: Das Signal zeigt in dieselbe Richtung.','klein'));
+  const zeile=(name,wert,x)=>{const w=x*h.richtung; reihe(box,name,wert+(w>0?' ✓':w<0?' ✗':' –'))};
+  zeile('200-Tage-Linie',linie(s.sma200),s.sma200[0]);
+  zeile('50-Tage-Linie',linie(s.sma50),s.sma50[0]);
+  zeile('MACD',s.macd[0]>0?'aufwärts':s.macd[0]<0?'abwärts':'neutral',s.macd[0]);
+  const r=s.rsi[1]; zeile('RSI (14 Tage)',r+(r>=70?', überkauft':r<=30?', überverkauft':''),s.rsi[0]);
+  if(alt&&(alt.richtung!==h.richtung||alt.farbe!==h.farbe)) box.append(el('p','Für die Alternative (Welle zeigt '+(alt.richtung>0?'aufwärts':'abwärts')+'): '+AMPEL[alt.farbe][0].replace(' der Zählung','').replace(' die Zählung','')+'.','oben'));
+  box.append(el('p','Nur zur Einordnung: Im Rückwärtstest vom 30.12.2026 trafen Zielzonen bei Grün nicht nachweisbar öfter als bei Rot. Details unter „Trefferquote“.','klein'));
+  return box;
+}
 function langbox(a){  // a in Anzeigewährung, Werte aus langfrist.py
   const l=a.lang; if(!l) return null;
   const box=el('div','','box'), reihe=(n,w)=>{const e=el('div','','reihe');e.append(el('span',n),el('span',w));box.append(e)};
@@ -1056,7 +1075,7 @@ function detail(sym){
     if(!a.erklaerung) return null;
     const b=el('div','','box');b.append(el('h2','KI-Erklärung'),el('p',a.erklaerung),el('p','Vom '+a.ki_datum+(a.ki_aktuell?'':' (Zählung hat sich seitdem geändert)'),'klein'));return b;
   };
-  reiter(rechts,[['Wellen',[c?.zonen,wellenbox(a,orig),langbox(a)]],['KI-Analyse',[analysebox(a)??erkl()]],['Fundamental',[fundamental(a),insiderbox(a)]],['Zyklus',[zyklusbox(a)]]]);
+  reiter(rechts,[['Wellen',[c?.zonen,wellenbox(a,orig),ampelbox(a),langbox(a)]],['KI-Analyse',[analysebox(a)??erkl()]],['Fundamental',[fundamental(a),insiderbox(a)]],['Zyklus',[zyklusbox(a)]]]);
   if(a.fehler) rechts.append(el('p','Letzter Abruf fehlgeschlagen. Prüfe das Börsenkürzel.'));
   if(a.neu) rechts.append(el('p','Kurs und Analyse kommen mit dem nächsten Lauf. Lade die Seite in ein paar Minuten neu.'));
   const b=el('a','Anzahl und Ziele bearbeiten oder Aktie entfernen','link'); b.href='#edit/'+encodeURIComponent(a.symbol); rechts.append(b);
@@ -1078,13 +1097,13 @@ function trefferseite(){
   kopf();
   if(buch) return trefferinhalt(app);
   app.append(el('p','Wird geladen …'));
-  Promise.all([hole('prognosen.json'),hole('rueckblick.json'),hole('zonentest.json'),hole('zyklustest.json'),hole('langfristtest.json')]).then(([b,k,zt,zk,lt])=>{
-    buch={b,k,zt,zk,lt};
+  Promise.all([hole('prognosen.json'),hole('rueckblick.json'),hole('zonentest.json'),hole('zyklustest.json'),hole('langfristtest.json'),hole('techniktest.json')]).then(([b,k,zt,zk,lt,tt])=>{
+    buch={b,k,zt,zk,lt,tt};
     if(location.hash==='#trefferquote'){kopf();trefferinhalt(app)}
   }).catch(e=>{if(location.hash==='#trefferquote'){kopf();app.append(el('p','Nicht abrufbar: '+e.message,'warn'))}});
 }
 function trefferinhalt(app){
-  const {b,k,zt,zk,lt}=buch;
+  const {b,k,zt,zk,lt,tt}=buch;
   app.append(el('p','Eine Zielzone zählt als Treffer, wenn der Kurs ihren ersten Rand berührt, bevor er den Beginn der laufenden Welle durchbricht. Nach '+(b?.frist_tage??90)+' Tagen gilt die Prognose als abgelaufen. Zum Vergleich läuft dieselbe Wette am selben Tag auf andere Aktien.'));
   if(b) for(const [art,titel] of [['zone','Zielzonen nach Regeln'],['zone_ki','Zielzonen der KI'],['regel','Feste Ziele (frühere Rechnung)']]){
     const s=b.statistik[art]; if(!s) continue;
@@ -1132,6 +1151,17 @@ function trefferinhalt(app){
     box.append(el('h2','Hilft der Zyklus?'),el('p','Rückwärtstest: Trefferquote der Zielzonen, '+m.faelle.toLocaleString('de-DE')+' Prognosen, 90 Tage','klein'));
     reihe(box,'Zyklus passt zur Zone',proz(m.quote_passt),'preis'); reihe(box,'Zyklus widerspricht',proz(m.quote_passt_nicht));
     box.append(el('p',u>0?'Passende Zyklen haben die Trefferquote erhöht.':o<0?'Passende Zyklen haben die Trefferquote sogar gesenkt.':'Kein Nutzen des Zyklus nachweisbar.','urteil oben'));
+    app.append(box);
+  }
+  if(tt){
+    const box=el('div','','box'), w=tt.fristen['90'], [u,o]=w.gruen_minus_rot_spanne, vz=x=>(x>0?'+':x<0?'−':'')+Math.abs(x).toLocaleString('de-DE',{minimumFractionDigits:1})+' Punkte';
+    const l=[['gruen','Technik stützt'],['gelb','Technik uneinheitlich'],['rot','Technik widerspricht']].filter(([f])=>w[f]);
+    box.append(el('h2','Hilft die Technik-Ampel?'),el('p','Rückwärtstest: '+l.reduce((n,[f])=>n+w[f].faelle,0).toLocaleString('de-DE')+' Zielzonen auf '+tt.aktien+' Aktien, '+tag(tt.von)+' bis '+tag(tt.bis)+', 90 Tage','klein'));
+    for(const [f,name] of l){reihe(box,name,proz(w[f].quote),'preis'); reihe(box,'Gegenüber anderen Aktien',vz(w[f].vorsprung),'grau')}
+    box.append(el('p',u>0?'Grün war besser als Rot.':o<0?'Grün war sogar schlechter als Rot.':'Kein Nutzen der Ampel nachweisbar.','urteil oben'));
+    const g=b?.ampel; if(g){const e=f=>g[f]?g[f].treffer+' / '+g[f].falsch+' / '+g[f].laufend:'–';
+      box.append(el('h2','Im Prognose-Tagebuch')); for(const [f,name] of [['gruen','Technik stützt'],['gelb','Technik uneinheitlich'],['rot','Technik widerspricht']]) reihe(box,name,e(f));
+      box.append(el('p','Treffer / Falsch / Laufen noch','klein'))}
     app.append(box);
   }
   if(lt){
