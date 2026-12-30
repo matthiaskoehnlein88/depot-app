@@ -263,7 +263,7 @@ function prognose(punkte){
     const r=j%2?d:-d, w3=j>3?Math.abs(e[3]-e[2]):0, laenge=j===4?w3:w1;
     const grenze=j===4?e[1]:j===5&&w3<w1?e[4]+r*w3:null;  // Elliott-Regeln
     const kappe=x=>grenze==null?x:r>0?Math.min(x,grenze):Math.max(x,grenze);
-    const z=ZONEN[j].map(f=>f.map(x=>kappe(e[j-1]+r*x*laenge))).find(([a,b])=>a!==b&&b>0&&(j>k||(b-p[k])*r>0));
+    const z=ZONEN[j].map(f=>f.map(x=>kappe(e[j-1]+r*x*laenge))).map(([a,b])=>[a,a>0?Math.max(b,0):b]).find(([a,b])=>a>0&&a!==b&&(j>k||(b-p[k])*r>0));  // Kurse unter 0 gibt es nicht
     if(z) zonen.push([j,...z]);
     e[j]=z?(z[0]+z[1])/2:p[k];
     if(!z&&j>k) return aus();
@@ -274,12 +274,17 @@ function prognose(punkte){
     const dauer=Math.min(Math.max((punkte[k][0]-punkte[0][0])/k,10),40);
     let t=0; const l=[];
     for(const [n,a,b] of zonen){
-      if(!(a>0&&b>0)) break;
+      if(!(a>0&&b>=0)) break;
       t+=dauer*({A:.7,B:.6,C:.7}[n]??1); l.push([n,t,(a+b)/2,a,b]);
     }
     return l;
   }
   return aus();
+}
+// Gezeigt werden nur die laufende Welle und die Schätzung der nächsten, alles Weitere wäre Schätzung auf Schätzung
+function naechste(punkte){
+  const k=punkte.length-1, folge=k<5?k+1:'A';
+  return prognose(punkte).filter(q=>q[0]===k||q[0]===folge);
 }
 const merkwahl=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
 function aenderung(a){  // letzter Kurs gegen Vortag
@@ -303,12 +308,12 @@ function chart(a,orig=a){
   const tage=a.tage&&a.tage.length===v.length?a.tage:null;
   const pts=a.punkte||[], n=v.length;
   const datum=(i,o)=>new Date(tage[i]+'T12:00:00').toLocaleDateString('de-DE',o);
-  const geld=kurs, bereich=q=>geld(Math.min(q[3],q[4]))+' bis '+geld(Math.max(q[3],q[4]));
+  const geld=kurs, bereich=q=>(Math.min(q[3],q[4])>0?geld(Math.min(q[3],q[4]))+' bis ':'unter ')+geld(Math.max(q[3],q[4]));
   const box=el('div','','chart'), wahl=el('div','','wahl'), info=el('div','','info'), flaeche=el('div');
   const schalter=el('div','','wahl schalter'), liste=el('div','','box ziele');
   const karte=el('div','','karte'); karte.append(info,flaeche,wahl,schalter); box.append(karte); box.zonen=liste;  // Liste steht im Reiter „Wellen“
   const szenarien=[['Hauptzählung','haupt',a.punkte],['Alternative','alt',a.alt_punkte]]
-    .map(([name,kl,p])=>({name,kl,p,ziele:p?.length>2?prognose(p):[]}))
+    .map(([name,kl,p])=>({name,kl,p,ziele:p?.length>2?naechste(p):[]}))
     .filter(x=>x.ziele.length);
   const zy=a.zyklus&&tage&&tage.indexOf(a.zyklus.tag)>=0?a.zyklus:null, ZH=58;  // Zykluskurve unter dem Verlauf
   const zw=t=>Math.cos(2*Math.PI*t/zy.periode-zy.phase), zref=zy?tage.indexOf(zy.tag):0;
@@ -545,7 +550,7 @@ function chart(a,orig=a){
           b.onclick=()=>{vorgabe={symbol:a.symbol,oben:o>orig.kurs,wert:w,titel:titel+' (Rand der Zone)'};location.hash='edit/'+encodeURIComponent(a.symbol)};
           rechts.append(b);
         }
-        z.append(el('span',titel),rechts); liste.append(z);
+        z.append(el('span',titel+(name===sz.p.length-1?' · läuft':' · Schätzung')),rechts); liste.append(z);
       }
     }
     liste.append(el('p','Der Alarm meldet sich, sobald der Kurs den ersten Rand der Zone erreicht. Modellrechnung mit üblichen Fibonacci-Verhältnissen, im Rückwärtstest nicht besser als Zufall.','klein'));
