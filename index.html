@@ -177,6 +177,13 @@ svg .t-zyk{fill:var(--zyklus)}
 .logo{display:flex;align-items:center;gap:9px;margin:0 0 10px;font-size:13px;font-weight:600;color:var(--mut);grid-column:1/-1}
 .logo img{width:44px;height:44px;border-radius:11px}
 .logo{line-height:1.3}.marke-name{font-size:17px;font-weight:700;color:var(--fg);letter-spacing:-.01em}
+.faq details{border-top:1px solid var(--line)}
+.faq summary{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:13px 0;font-size:1rem;font-weight:500;list-style:none}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary::after{content:'›';flex:none;color:var(--mut);font-size:1.4rem;line-height:1;transition:transform .15s}
+.faq details[open] summary::after{transform:rotate(90deg)}
+.faq details[open]{padding-bottom:4px}
+.faqlink{color:var(--acc);font-weight:600}
 html,body{overflow-x:clip}
 </style>
 </head>
@@ -717,6 +724,7 @@ function uebersicht(){
     l.append(mitte,el('span','›','pfeil')); app.append(l);
   }
   const tq=el('a','Trefferquote der Prognosen','link'); tq.href='#trefferquote'; app.append(tq);
+  const fq=el('a','Häufige Fragen','link'); fq.href='#faq'; app.append(fq);
   const n=el('a','+ Neues Depot','link'); n.href='#depot-neu'; app.append(n);
   const ab=el('a','Abmelden','link'); ab.href='#';
   ab.onclick=ev=>{ev.preventDefault();merke('');anmelden()};
@@ -1198,10 +1206,99 @@ function trefferinhalt(app){
     app.append(box);
   }
 }
-const im_formular=()=>/^(neu$|depot-|edit\/)/.test(decodeURIComponent(location.hash.slice(1)));
+// Häufige Fragen: [Thema, [[Frage, Absatz, …], …]]. Bei Änderungen an Regeln oder Abrufzeiten mit anpassen
+const FAQ=[
+['Alarme',[
+  ['Wie setze ich einen Alarm?',
+   'Öffne eine Aktie und tippe im Reiter „Wellen“ neben einer Zielzone auf „+ Alarm“. Das Formular öffnet sich mit dem passenden Kurs, und der Alarm gilt, sobald du auf „Speichern“ tippst.',
+   'Eigene Kurse trägst du über „Bearbeiten“ als „Ziel unten“ oder „Ziel oben“ ein. Je Aktie gibt es ein Ziel unten und ein Ziel oben, ein neues ersetzt das alte.'],
+  ['Wann bekomme ich eine Telegram-Nachricht?',
+   'Wenn der Kurs bei einem Abruf dein Ziel erreicht oder überschritten hat. Je Ziel kommt eine Nachricht. Erst wenn der Kurs sich wieder vom Ziel entfernt und es später erneut erreicht, kommt eine weitere.',
+   'Auch wenn ein Kurs nicht abrufbar ist oder der ganze Abruf scheitert, meldet sich die App. Bei Wellenwechseln und normalen Kursbewegungen bleibt sie still.'],
+  ['Kann ein Alarm zu spät kommen oder ausbleiben?',
+   'Ja. Die App schaut nur bei jedem Abruf auf den Kurs. Berührt er dein Ziel dazwischen nur kurz, merkt sie das nicht. Verlass dich bei echtem Geld deshalb nicht allein auf diese Alarme.'],
+  ['In welcher Währung gebe ich Ziele ein?',
+   'Immer in der Währung, in der die Aktie gehandelt wird, auch wenn du die Anzeige auf Euro oder US-Dollar umgestellt hast.'],
+  ['Dieselbe Aktie liegt in zwei Depots. Kommt der Alarm doppelt?',
+   'Nein, bei gleichem Ziel kommt nur eine Nachricht. Hast du in den Depots verschiedene Ziele eingetragen, meldet sich die App für jedes Ziel.']]],
+['Wellen und Zielzonen',[
+  ['Was sind Elliott-Wellen?',
+   'Die Idee: Kurse bewegen sich oft in fünf Wellen in eine Richtung und danach in drei Wellen (A, B, C) zurück. Welle 1, 3 und 5 laufen in Trendrichtung, Welle 2 und 4 dagegen.',
+   'Das ist eine Deutung und kein Naturgesetz. Zwei Fachleute zählen denselben Chart oft verschieden.'],
+  ['Was bedeutet „Ungültig“?',
+   'Das ist die Kursmarke, an der die Zählung nach den Regeln falsch wäre. Im Chart ist sie rot gestrichelt. Wird sie durchbrochen, zählt die App neu.'],
+  ['Was ist eine Zielzone?',
+   'Der Kursbereich, in dem eine Welle nach üblichen Fibonacci-Verhältnissen enden könnte. „Läuft“ ist die aktuelle Welle, „Schätzung“ die nächste danach. Die Schätzung ist deutlich unsicherer, weil sie auf der ersten aufbaut.'],
+  ['Warum gibt es eine Alternative?',
+   'Weil manchmal zwei Zählungen die Regeln erfüllen. In solchen Fällen gibt auch die KI eine Zweitmeinung ab, und das Skript prüft sie gegen die Regeln.'],
+  ['Warum hat sich die Zählung geändert?',
+   'Jeder neue Kurs kann einen Wendepunkt verschieben oder die Zählung ungültig machen. Eine neue Welle erkennt die App erst, wenn der Kurs mindestens 10 % gedreht hat.'],
+  ['Was zeigt „Langfristig“?',
+   'Den letzten großen Anstieg über mehrere Jahre und die Zonen, in denen eine größere Korrektur üblicherweise endet. Dafür braucht die App mindestens drei Jahre Kurse.'],
+  ['Was sagt die Technik-Ampel?',
+   'Sie zeigt, ob vier bekannte Signale (200- und 50-Tage-Linie, MACD, RSI) in dieselbe Richtung zeigen wie die laufende Welle. Grün heißt also nicht „kaufen“: Bei einer Abwärtswelle stützt Grün den Abstieg.'],
+  ['Was ist der Zyklus?',
+   'Der gleichmäßigste Takt in den bisherigen Kursen, in die Zukunft verlängert. Oft lässt sich so ein Takt auch in Zufallskursen finden. Das steht dann dabei.']]],
+['KI und Fundamentaldaten',[
+  ['Was macht die KI und was nicht?',
+   'Die KI schreibt die Texte und gibt bei unklaren Wellen eine Zweitmeinung ab. Kurse, Zielzonen und Marken rechnet das Skript. Sätze mit Zahlen, die das Skript nicht kennt, werden gestrichen.',
+   'Trotzdem kann die KI etwas falsch einordnen. Im Zweifel gelten die Zahlen in den Tabellen.'],
+  ['Wie aktuell ist die KI-Analyse?',
+   'Sie wird neu geschrieben, wenn sich die Zählung ändert oder der Kurs sich um mindestens 4 % bewegt, spätestens nach 7 Tagen und höchstens einmal am Tag. Das Datum steht unter dem Text.',
+   'Die Einschätzung unter „Fundamental“ kommt bei neuen Quartalszahlen neu, spätestens nach 30 Tagen.'],
+  ['Woher kommen die Zahlen?',
+   'Kurse und Fundamentaldaten kommen von Yahoo Finance. Bei US-Firmen füllen Berichte der US-Börsenaufsicht SEC einzelne Lücken, diese Werte haben ein Sternchen. Auch die Insidergeschäfte stammen von der SEC.'],
+  ['Warum fehlen bei manchen Aktien Daten?',
+   'Yahoo liefert nicht für jede Firma alles, vor allem außerhalb der USA. Die App lässt ein Feld lieber leer, als einen zweifelhaften Wert zu zeigen. Insidermeldungen gibt es nur für Firmen, die bei der SEC melden.']]],
+['Trefferquote',[
+  ['Wie gut sind die Prognosen?',
+   'Bisher nicht nachweisbar besser als der Zufall. Im Rückwärtstest trafen die Zielzonen nicht öfter als dieselbe Wette auf andere Aktien. Die aktuellen Werte stehen auf der Startseite unter „Trefferquote der Prognosen“.'],
+  ['Was ist das Prognose-Tagebuch?',
+   'Die App hält jede neue Zählung mit Datum fest und ändert sie danach nicht mehr. So lässt sich später ehrlich nachprüfen, was eingetroffen ist. Nach 90 Tagen ohne Ergebnis gilt eine Prognose als abgelaufen.'],
+  ['Sind das Kaufempfehlungen?',
+   'Nein. Die App ist ein Musterdepot zum Ausprobieren und keine Anlageberatung.']]],
+['Depot und Kurse',[
+  ['Wie oft werden die Kurse abgerufen?',
+   'Geplant ist werktags von morgens bis spätabends jede halbe Stunde, nachts und am Wochenende alle zwei Stunden. Die Abrufe starten oft verspätet, manchmal um Stunden. Dazu können die Kurse von Yahoo je nach Börse etwas verzögert sein.',
+   '„Neu laden“ holt den letzten gespeicherten Stand, löst aber keinen neuen Abruf aus.'],
+  ['Wie füge ich eine Aktie hinzu?',
+   'Öffne ein Depot und tippe auf „+ Aktie hinzufügen“. Findet die Suche nichts, gib das Kürzel von Yahoo Finance ein, zum Beispiel SAP.DE für SAP an der Börse Xetra oder BTC-EUR für Bitcoin. Kurs und Analyse kommen mit dem nächsten Abruf, meist nach ein paar Minuten.'],
+  ['Was passiert, wenn ich den Kaufkurs leer lasse?',
+   'Bei einer neuen Aktie trägt die App den aktuellen Kurs ein. Du kannst ihn später über „Bearbeiten“ ändern.'],
+  ['Wie wird der Gewinn berechnet?',
+   'Aktueller Wert minus Kaufwert, ohne Gebühren, Steuern und Dividenden. Umgerechnet wird mit dem heutigen Wechselkurs. Gibst du den Kaufkurs in Euro ein, sind Währungsgewinne und -verluste enthalten, bei einem Kaufkurs in Fremdwährung nicht.']]],
+['Anmeldung und Probleme',[
+  ['Der Token ist ungültig oder abgelaufen. Was tun?',
+   'Erstelle bei GitHub einen neuen „Fine-grained token“: unter „Repository access“ nur das Repository „depot“ auswählen und bei „Contents“ die Berechtigung „Read and write“ geben. Danach hier mit dem neuen Token anmelden. Deine Depots bleiben erhalten.',
+   ['Token bei GitHub verwalten','https://github.com/settings/personal-access-tokens']],
+  ['Die Kurse sind alt. Was tun?',
+   'Warte zuerst ab, oft ist nur der Abruf verspätet. Sind die Kurse älter als sechs Stunden, steht oben ein Hinweis. Dann kannst du den Abruf bei GitHub über „Run workflow“ selbst starten. Dabei kommt eine Testnachricht mit allen Kursen per Telegram.',
+   ['Abruf bei GitHub öffnen',()=>`https://github.com/${owner}/${DATEN}/actions/workflows/kurse.yml`]],
+  ['Wer kann meine Depots sehen?',
+   'Nur wer einen Token mit Zugriff auf dein Daten-Repository hat. Der Token und der letzte Stand liegen in deinem Browser, bis du auf „Abmelden“ tippst. Gib den Token niemandem weiter.']]]
+];
+function faqseite(){  // auch ohne Anmeldung lesbar, enthält keine Depotdaten
+  const app=document.getElementById('app'); app.replaceChildren(); app.className='faq';
+  const z=el('a',token()?'← Alle Depots':'← Anmelden','zurueck'); z.href='#';
+  app.append(z,el('h1','Häufige Fragen'));
+  for(const [thema,fragen] of FAQ){
+    const box=el('section','','box'); box.append(el('h2',thema));
+    for(const [frage,...absaetze] of fragen){
+      const d=el('details'), s=el('summary'); s.append(el('span',frage)); d.append(s);
+      for(const x of absaetze){
+        if(typeof x==='string'){d.append(el('p',x));continue}
+        const p=el('p'), l=el('a',x[0],'faqlink'); l.href=typeof x[1]==='function'?x[1]():x[1]; l.target='_blank'; l.rel='noopener'; p.append(l); d.append(p);
+      }
+      box.append(d);
+    }
+    app.append(box);
+  }
+}
+const im_formular=()=>/^(faq$|neu$|depot-|edit\/)/.test(decodeURIComponent(location.hash.slice(1)));
 function zeige(bleib){
-  if(!daten) return;
   const h=decodeURIComponent(location.hash.slice(1));
+  if(h==='faq'){faqseite(); if(bleib!==true) window.scrollTo(0,0); return}
+  if(!daten){if(!token()) anmelden(); return}
   if(h==='neu') formular();
   else if(h==='trefferquote') trefferseite();
   else if(h==='depot-neu') depotformular(true);
@@ -1219,10 +1316,11 @@ function anmelden(hinweis){
   const t=feld(form,'GitHub-Token','','github_pat_…','password');
   form.append(el('button','Anmelden'));
   if(hinweis) form.append(el('p',hinweis));
+  const fq=el('a','Häufige Fragen','link'); fq.href='#faq'; app.append(fq);
   form.onsubmit=ev=>{ev.preventDefault();const w=t.value.trim();if(w){merke(w);start()}};
 }
 async function start(){
-  if(!token()) return anmelden();
+  if(!token()) return location.hash==='#faq'?faqseite():anmelden();
   if(laedt) return;
   laedt=true;
   const neu_zeigen=()=>{if(daten&&!im_formular()) zeige(true)};
@@ -1231,6 +1329,7 @@ async function start(){
     if(c?.daten&&c.depot&&c.depots){({daten,depot,depots}=c);zeige()}
   }catch(e){}
   if(daten) neu_zeigen();
+  else if(location.hash==='#faq') faqseite();
   else{const app=document.getElementById('app'); app.className=''; app.replaceChildren(el('p','Kurse werden geladen …'))}
   const vorher=geaendert; buch=null;
   try{
@@ -1242,7 +1341,7 @@ async function start(){
     const erst=!daten;
     daten=d; if(vorher===geaendert){depot=de;depots=ds}
     hinweisnetz=''; geladen=Date.now(); laedt=false; sichere();
-    erst?zeige():neu_zeigen();
+    erst&&location.hash!=='#faq'?zeige():neu_zeigen();
   }catch(e){
     laedt=false;
     if(!token()||!daten) return anmelden(e.message);
@@ -1252,7 +1351,7 @@ async function start(){
 }
 start();
 // Seitenwechsel: tiefer hinein gleitet von rechts, zurück von links
-const ebene=h=>h===''?0:h.startsWith('depot/')||h==='trefferquote'||h==='depot-neu'?1:h.startsWith('edit/')?3:2;
+const ebene=h=>h===''?0:h.startsWith('depot/')||h==='trefferquote'||h==='faq'||h==='depot-neu'?1:h.startsWith('edit/')?3:2;
 let seite=decodeURIComponent(location.hash.slice(1));
 addEventListener('hashchange',()=>{
   const vor=seite; seite=decodeURIComponent(location.hash.slice(1));
