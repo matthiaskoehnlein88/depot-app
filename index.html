@@ -103,8 +103,6 @@ svg .pt{font-weight:700;fill:var(--sz)}
 .box.ziele{margin-bottom:0}
 .w.alt{stroke:var(--lila)}.d.alt{fill:var(--lila)}.nr.alt{stroke:var(--lila)}svg .nrt.alt{fill:var(--lila)}
 .chart .info{min-height:2.9em}
-.indexaktien{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}.indexaktien .zeile{margin:0}.mehr[hidden]{display:none}
-@media(min-width:700px){.indexaktien{grid-template-columns:repeat(2,minmax(0,1fr))}}
 /* Feinschliff */
 body{-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;padding-bottom:calc(56px + env(safe-area-inset-bottom));background:var(--bg)}
 .zeile,.wert,.box,.karte{background:var(--card);border:1px solid var(--line);border-radius:22px;box-shadow:0 1px 2px rgba(0,0,0,.04),0 6px 20px rgba(0,0,0,.05)}
@@ -1128,7 +1126,7 @@ function indexseite(h,titel,zurueck,ziel,namen,malen){  // Gerüst: laden, dann 
 }
 function indexliste(h){
   indexseite(h,'Indizes','← Alle Depots','#',['uebersicht'],(app,u)=>{
-    app.append(el('h1','Indizes'),el('p','Wellenanalyse für den Index selbst und für jede enthaltene Aktie. Stand: '+tag(u.stand.slice(0,10))+', neu an jedem Werktag nach Börsenschluss in den USA.'));
+    app.append(el('h1','Indizes'),el('p','Wellenanalyse für sechs Indizes. Stand: '+tag(u.stand.slice(0,10))+', neu an jedem Werktag nach Börsenschluss in den USA.'));
     for(const a of u.indizes){
       const l=el('a','','zeile'), mitte=el('div'), k=el('div','','kopf'), links=el('div'), rechts=el('div','','rechtsb'), b=a.breite;
       l.href='#index/'+a.kuerzel; mitte.style.flex='1';
@@ -1155,14 +1153,8 @@ function indexkopf(a,wert){
 function insdepot(symbol,name,text){
   const b=el('a',text,'link'); b.href='#neu'; b.onclick=()=>{neuer_wert=[symbol,name]}; return b;
 }
-const inzone=a=>a.zone&&(a.kurs-a.zone[0])*(a.kurs-a.zone[1])<=0;
-const FILTER=[['alle','Alle',()=>true],['auf','Aufwärts',a=>a.richtung===1],['ab','Abwärts',a=>a.richtung===-1],['zone','In der Zone',inzone]];
-const SORT=[['name','Name',(a,b)=>a.name.localeCompare(b.name,'de')],['plus','Größte Gewinner zuerst',(a,b)=>b.kurs/b.vortag-a.kurs/a.vortag],['minus','Größte Verlierer zuerst',(a,b)=>a.kurs/a.vortag-b.kurs/b.vortag],
-  ['weit','Weitester Weg bis zur Zone',(a,b)=>wegzone(b)-wegzone(a)]];
-const wegzone=a=>!a.zone?-1:inzone(a)?0:Math.abs(a.zone[0]/a.kurs-1)*100;
-let ifilter='alle', isort='name', isuche='', ivon='';
 function indexdetail(h,k){
-  indexseite(h,'Index','← Indizes','#indizes',['uebersicht',k],(app,u,d)=>{
+  indexseite(h,'Index','← Indizes','#indizes',['uebersicht'],(app,u)=>{
     const a0=u.indizes.find(x=>x.kuerzel===k);
     if(!a0){app.append(el('h1','Index nicht gefunden'));return}
     const a={...a0,nur_index:true}; app.className='detail';
@@ -1172,51 +1164,6 @@ function indexdetail(h,k){
     reiter(rechts,[['Wellen',[c?.zonen,wellenbox(a,a),ampelbox(a),langbox(a)]],['Breite',[breitebox(a)]],['Zyklus',[zyklusbox(a)]]]);
     const da=aktien().some(x=>x.symbol===a.symbol);
     if(!da) rechts.append(insdepot(a.symbol,a.name,'Index ins Depot legen (für Alarme und KI-Analyse)'));
-    if(ivon!==k){ivon=k;ifilter='alle';isuche=''}
-    const teil=el('section','','oben'); app.append(teil);
-    teil.append(el('h2','Alle '+d.aktien.length+' Aktien im '+a.name));
-    const form=el('div'), such=feld(form,'Aktie suchen',isuche,'Name oder Kürzel'); teil.append(form);
-    const sl=el('label','Sortieren nach'), sw=el('select');
-    for(const [w,n] of SORT){const o=el('option',n);o.value=w;sw.append(o)} sw.value=isort; sl.append(sw); form.append(sl);
-    const leiste=el('div','','wahl'), zahlz=el('p','','klein'), flaeche=el('div','','indexaktien'), mehr=el('button','Mehr anzeigen','link mehr'); mehr.type='button';
-    teil.append(leiste,zahlz,flaeche,mehr);
-    let bis=40;
-    const male=()=>{
-      for(const b of leiste.children) b.className=b.dataset.w===ifilter?'an':'';
-      const g=glatt(isuche), f=FILTER.find(x=>x[0]===ifilter)[2];
-      const l=d.aktien.filter(x=>f(x)&&(!g||glatt(x.name).includes(g)||glatt(x.symbol).startsWith(g))).sort(SORT.find(x=>x[0]===isort)[2]);
-      zahlz.textContent=l.length?l.length+(l.length===1?' Aktie':' Aktien'):'Keine Aktie passt dazu.';
-      flaeche.replaceChildren(...l.slice(0,bis).map(x=>aktienzeile(k,x))); mehr.hidden=l.length<=bis;
-    };
-    for(const [w,n] of FILTER){const b=el('button',n); b.type='button'; b.dataset.w=w; b.onclick=()=>{ifilter=w;bis=40;male()}; leiste.append(b)}
-    such.oninput=()=>{isuche=such.value;bis=40;male()}; sw.onchange=()=>{isort=sw.value;bis=40;male()}; mehr.onclick=()=>{bis+=100;male()};
-    male();
-    if(d.fehlt.length) teil.append(el('p','Ohne ausreichende Kurse und deshalb nicht dabei: '+d.fehlt.join(', ')+'.','klein'));
-    teil.append(el('p','Mitgliederliste von Wikipedia, Stand '+tag(d.mitglieder_stand)+'. Nach einem Indexwechsel kann sie einige Tage nachhinken. Im Rückwärtstest waren die Zielzonen nicht besser als Zufall, die Liste ist deshalb keine Kaufliste.','klein'));
-  });
-}
-const wellenkurz=a=>!a.nr?'Keine gültige Zählung':'Welle '+a.nr+' läuft '+(a.richtung>0?'aufwärts':'abwärts');
-function aktienzeile(k,a){
-  const l=el('a','','zeile'), mitte=el('div'), kopf=el('div','','kopf'), links=el('div'), rechts=el('div','','rechtsb');
-  l.href='#index/'+k+'/'+encodeURIComponent(a.symbol); mitte.style.flex='1';
-  links.append(el('div',a.name,'aname'),el('div',a.symbol,'klein')); rechts.append(el('div',kurs(a.kurs)+' '+wae(a),'preis'),tagchip(a));
-  kopf.append(links,rechts); mitte.append(kopf,el('div',wellenkurz(a),'klein welle'));
-  if(a.zone) mitte.append(el('div',inzone(a)?'In der Zielzone':'Noch '+wegzone(a).toLocaleString('de-DE',{maximumFractionDigits:1})+' % bis zur Zielzone ab '+kurs(a.zone[0]),'klein'));
-  const t=a.technik?.haupt; if(t) mitte.append(el('span',AMPEL[t.farbe][0],'schild oben ampel-'+t.farbe));
-  l.append(mitte,el('span','›','pfeil')); return l;
-}
-function indexaktie(h,k,sym){
-  indexseite(h,'Aktie','← Zum Index','#index/'+k,[k,k+'-kurse'],(app,d,kk)=>{
-    const x=d.aktien.find(y=>y.symbol===sym), v=kk.verlauf[sym];
-    if(!x||!v){app.append(el('h1','Aktie nicht gefunden'));return}
-    const orig={...x,tage:kk.kalender[v[0]],verlauf:v[1],nur_index:true}, a=zeigbar(orig); if(a!==orig) a.vortag=rund(x.vortag*a.kurs/x.kurs);
-    app.className='detail';
-    const spalten=el('div','','spalten'), links=el('div'), rechts=el('div','','rechts'); spalten.append(links,rechts); app.append(umschalter(),spalten);
-    links.append(indexkopf(a,preis(a))); const c=chart(a,orig); if(c) links.append(c);
-    reiter(rechts,[['Wellen',[c?.zonen,wellenbox(a,orig),ampelbox(a)]]]);
-    const wo=depots.find(p=>aktien(p.id).some(y=>y.symbol===sym));
-    if(wo) rechts.append(el('p','Liegt schon in „'+wo.name+'“. Dort findest du auch KI-Analyse und Alarme.','hinweis oben'));
-    rechts.append(insdepot(sym,x.name,wo?'In ein weiteres Depot legen':'Ins Depot legen (für Alarme und KI-Analyse)'));
   });
 }
 // Trefferquote: Prognose-Tagebuch (prognosen.json) und Rückwärtstest (rueckblick.json)
@@ -1378,7 +1325,7 @@ const FAQ=[
    'Yahoo liefert nicht für jede Firma alles, vor allem außerhalb der USA. Die App lässt ein Feld lieber leer, als einen zweifelhaften Wert zu zeigen. Insidermeldungen gibt es nur für Firmen, die bei der SEC melden.']]],
 ['Indizes',[
   ['Was zeigt die Seite „Indizes“?',
-   'Die Wellenanalyse für DAX, MDAX, Euro Stoxx 50, Dow Jones, Nasdaq 100 und S&P 500. Dazu siehst du, wie viele Aktien des Index steigen oder fallen, und die Zählung für jede einzelne Aktie.',
+   'Die Wellenanalyse für DAX, MDAX, Euro Stoxx 50, Dow Jones, Nasdaq 100 und S&P 500. Unter „Breite“ siehst du dazu, wie viele Aktien des Index gerade steigen oder fallen.',
    'Die Auswertung läuft einmal an jedem Werktag nach Börsenschluss in den USA. Sie kostet nichts extra, weil dort keine KI schreibt.'],
   ['Wie bekomme ich einen Alarm für einen Index?',
    'Öffne den Index und tippe auf „Index ins Depot legen“. Danach behandelt ihn die App wie eine Aktie, mit Kurszielen, Telegram-Alarm und KI-Analyse. Lass die Anzahl leer, denn einen Index kann man nicht direkt kaufen.']]],
@@ -1434,7 +1381,7 @@ function zeige(bleib){
   if(h==='neu') formular();
   else if(h==='trefferquote') trefferseite();
   else if(h==='indizes') indexliste(h);
-  else if(h.startsWith('index/')){const [,k,...r]=h.split('/'); r.length?indexaktie(h,k,r.join('/')):indexdetail(h,k)}
+  else if(h.startsWith('index/')){indexdetail(h,h.split('/')[1])}
   else if(h==='depot-neu') depotformular(true);
   else if(h==='depot-edit') depotformular(false);
   else if(h.startsWith('edit/')) formular(h.slice(5));
@@ -1485,7 +1432,7 @@ async function start(){
 }
 start();
 // Seitenwechsel: tiefer hinein gleitet von rechts, zurück von links
-const ebene=h=>h===''?0:h.startsWith('depot/')||h==='trefferquote'||h==='indizes'||h==='faq'||h==='depot-neu'?1:h.startsWith('edit/')||/^index\/.+\//.test(h)?3:2;
+const ebene=h=>h===''?0:h.startsWith('depot/')||h==='trefferquote'||h==='indizes'||h==='faq'||h==='depot-neu'?1:h.startsWith('edit/')?3:2;
 let seite=decodeURIComponent(location.hash.slice(1));
 addEventListener('hashchange',()=>{
   const vor=seite; seite=decodeURIComponent(location.hash.slice(1));
