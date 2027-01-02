@@ -103,6 +103,8 @@ svg .pt{font-weight:700;fill:var(--sz)}
 .box.ziele{margin-bottom:0}
 .w.alt{stroke:var(--lila)}.d.alt{fill:var(--lila)}.nr.alt{stroke:var(--lila)}svg .nrt.alt{fill:var(--lila)}
 .chart .info{min-height:2.9em}
+.indexaktien{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}.indexaktien .zeile{margin:0}.mehr[hidden]{display:none}
+@media(min-width:700px){.indexaktien{grid-template-columns:repeat(2,minmax(0,1fr))}}
 /* Feinschliff */
 body{-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;padding-bottom:calc(56px + env(safe-area-inset-bottom));background:var(--bg)}
 .zeile,.wert,.box,.karte{background:var(--card);border:1px solid var(--line);border-radius:22px;box-shadow:0 1px 2px rgba(0,0,0,.04),0 6px 20px rgba(0,0,0,.05)}
@@ -309,6 +311,7 @@ function mini(a){  // kleiner Verlauf der letzten 3 Monate
   return svg;
 }
 let vorgabe=null;  // Kursziel, das ins Formular übernommen wird
+let neuer_wert=null;  // [Symbol, Name] aus der Indexseite
 function chart(a,orig=a){
   const v=a.verlauf;
   if(!v||v.length<20) return null;
@@ -550,7 +553,7 @@ function chart(a,orig=a){
         const z=el('div','','reihe'), rechts=el('span'); rechts.append(document.createTextNode(bereich(q0)+' '+wae(a)));
         const drin=q0===sz.ziele[0]&&(akt-nah)*(akt-fern)<=0;
         if(drin) rechts.append(el('span','Kurs ist in der Zone','chip hit'));
-        else if(o){
+        else if(o&&!orig.nur_index){
           const w=rund(o), da=w===orig.ziel_oben||w===orig.ziel_unten;
           const b=el('button',da?'✓ aktiv':'+ Alarm','alarm'); b.type='button'; b.disabled=da;
           b.setAttribute('aria-label',da?titel+': Alarm ist gesetzt':'Alarm am Rand der Zone für '+titel+' setzen');
@@ -560,7 +563,7 @@ function chart(a,orig=a){
         z.append(el('span',titel+(name===sz.p.length-1?' · läuft':' · Schätzung')),rechts); liste.append(z);
       }
     }
-    liste.append(el('p','Der Alarm meldet sich, sobald der Kurs den ersten Rand der Zone erreicht. Modellrechnung mit üblichen Fibonacci-Verhältnissen, im Rückwärtstest nicht besser als Zufall.','klein'));
+    liste.append(el('p',(orig.nur_index?'':'Der Alarm meldet sich, sobald der Kurs den ersten Rand der Zone erreicht. ')+'Modellrechnung mit üblichen Fibonacci-Verhältnissen, im Rückwärtstest mit Aktien nicht besser als Zufall.','klein'));
     liste.hidden=!aktive.length;
   }
   const ansichten=[...szenarien,...(lang?[{name:'Langfristig',kl:'lang'}]:[])];
@@ -723,6 +726,7 @@ function uebersicht(){
     if(g.length){const gz=gewinnzeile(summe(g),'klein');gz.append(el('span',' seit Kauf','grau'));mitte.append(gz)}
     l.append(mitte,el('span','›','pfeil')); app.append(l);
   }
+  const ix=el('a','Indizes auswerten','link'); ix.href='#indizes'; app.append(ix);
   const tq=el('a','Trefferquote der Prognosen','link'); tq.href='#trefferquote'; app.append(tq);
   const fq=el('a','Häufige Fragen','link'); fq.href='#faq'; app.append(fq);
   const n=el('a','+ Neues Depot','link'); n.href='#depot-neu'; app.append(n);
@@ -774,7 +778,7 @@ function feld(form, text, wert, hinweis, typ='text'){
   i.type=typ; i.value=wert??''; i.placeholder=hinweis||''; i.autocomplete='off';
   i.setAttribute('autocorrect','off'); l.append(i); form.append(l); return i;
 }
-const BEKANNT=`ADS.DE Adidas|AIR.DE Airbus|ALV.DE Allianz|BAS.DE BASF|BAYN.DE Bayer|BEI.DE Beiersdorf|BMW.DE BMW|BNR.DE Brenntag|CBK.DE Commerzbank|CON.DE Continental|DTG.DE Daimler Truck|DBK.DE Deutsche Bank|DB1.DE Deutsche Börse|DHL.DE DHL Group (Deutsche Post)|DTE.DE Deutsche Telekom|EOAN.DE E.ON|FRE.DE Fresenius|FME.DE Fresenius Medical Care|HNR1.DE Hannover Rück|HEI.DE Heidelberg Materials|HEN3.DE Henkel Vz.|IFX.DE Infineon|MBG.DE Mercedes-Benz|MRK.DE Merck KGaA|MTX.DE MTU Aero Engines|MUV2.DE Münchener Rück|P911.DE Porsche AG|PAH3.DE Porsche SE|QIA.DE Qiagen|RHM.DE Rheinmetall|RWE.DE RWE|SAP.DE SAP (Frankfurt, Euro)|SRT3.DE Sartorius Vz.|SIE.DE Siemens|ENR.DE Siemens Energy|SHL.DE Siemens Healthineers|SY1.DE Symrise|VOW3.DE Volkswagen Vz.|VNA.DE Vonovia|ZAL.DE Zalando|G1A.DE GEA Group|HAG.DE Hensoldt|R3NK.DE Renk|TKA.DE Thyssenkrupp|LHA.DE Lufthansa|PUM.DE Puma|BOSS.DE Hugo Boss|EVK.DE Evonik|LXS.DE Lanxess|SDF.DE K+S|NDA.DE Aurubis|SHA0.DE Schaeffler|TUI1.DE TUI|NEM.DE Nemetschek|BC8.DE Bechtle|AIXA.DE Aixtron|NDX1.DE Nordex|HOT.DE Hochtief|KGX.DE Kion|LEG.DE LEG Immobilien|FRA.DE Fraport|AFX.DE Carl Zeiss Meditec|AAPL Apple|MSFT Microsoft|NVDA Nvidia|AMZN Amazon|GOOGL Alphabet (Google) A|META Meta (Facebook)|TSLA Tesla|AVGO Broadcom|ORCL Oracle|AMD AMD|INTC Intel|QCOM Qualcomm|MU Micron|TXN Texas Instruments|CSCO Cisco|IBM IBM|CRM Salesforce|ADBE Adobe|NOW ServiceNow|INTU Intuit|PLTR Palantir|SNOW Snowflake|CRWD CrowdStrike|PANW Palo Alto Networks|NET Cloudflare|SHOP Shopify|UBER Uber|ABNB Airbnb|NFLX Netflix|DIS Walt Disney|SPOT Spotify|PYPL PayPal|XYZ Block (Square)|COIN Coinbase|HOOD Robinhood|SMCI Super Micro Computer|ARM Arm Holdings|DELL Dell|ASML ASML (US)|TSM TSMC|BABA Alibaba|PDD PDD (Temu)|SAP SAP (New York, US-Dollar)|BRK-B Berkshire Hathaway B|JPM JPMorgan Chase|BAC Bank of America|GS Goldman Sachs|MS Morgan Stanley|V Visa|MA Mastercard|AXP American Express|BLK BlackRock|LLY Eli Lilly|UNH UnitedHealth|JNJ Johnson & Johnson|PFE Pfizer|MRK Merck & Co.|ABBV AbbVie|TMO Thermo Fisher|MRNA Moderna|NVO Novo Nordisk (US)|WMT Walmart|COST Costco|HD Home Depot|MCD McDonald's|SBUX Starbucks|NKE Nike|KO Coca-Cola|PEP PepsiCo|PG Procter & Gamble|PM Philip Morris|MO Altria|T AT&T|VZ Verizon|O Realty Income|XOM ExxonMobil|CVX Chevron|SHEL Shell (US)|BP BP (US)|NEE NextEra Energy|CCJ Cameco (Uran)|KAP.IL Kazatomprom (Uran, London)|FCX Freeport-McMoRan (Kupfer)|NEM Newmont (Gold)|B Barrick Mining (Gold)|RIO Rio Tinto (US)|BHP BHP (US)|VALE Vale|ALB Albemarle (Lithium)|MP MP Materials|GE GE Aerospace|GEV GE Vernova|CAT Caterpillar|DE Deere|BA Boeing|LMT Lockheed Martin|RTX RTX (Raytheon)|HON Honeywell|UPS UPS|F Ford|GM General Motors|RIVN Rivian|TM Toyota (US)|MC.PA LVMH|OR.PA L'Oréal|RMS.PA Hermès|TTE.PA TotalEnergies|SU.PA Schneider Electric|HO.PA Thales|ASML.AS ASML (Amsterdam, Euro)|NESN.SW Nestlé|NOVN.SW Novartis|ROG.SW Roche|UBSG.SW UBS|NOVO-B.CO Novo Nordisk (Kopenhagen)|BA.L BAE Systems|SHEL.L Shell (London)|LDO.MI Leonardo|RACE Ferrari|7203.T Toyota (Tokio)|6758.T Sony|0700.HK Tencent|1211.HK BYD|XPEV XPeng (New York, US-Dollar)|9868.HK XPeng (Hongkong)|NIO NIO (New York, US-Dollar)|9866.HK NIO (Hongkong)|LI Li Auto (New York, US-Dollar)|2015.HK Li Auto (Hongkong)|1810.HK Xiaomi|0175.HK Geely|9863.HK Leapmotor|3750.HK CATL (Hongkong)|BIDU Baidu (New York, US-Dollar)|9888.HK Baidu (Hongkong)|JD JD.com (New York, US-Dollar)|9618.HK JD.com (Hongkong)|3690.HK Meituan|9988.HK Alibaba (Hongkong)|005930.KS Samsung Electronics|BTC-EUR Bitcoin in Euro|BTC-USD Bitcoin in US-Dollar|ETH-EUR Ethereum in Euro|ETH-USD Ethereum in US-Dollar|SOL-EUR Solana in Euro|XRP-EUR XRP (Ripple) in Euro|ADA-EUR Cardano in Euro|DOGE-EUR Dogecoin in Euro|EUNL.DE iShares MSCI World ETF|VWCE.DE Vanguard FTSE All-World ETF|SXR8.DE iShares S&P 500 ETF|EXS1.DE iShares DAX ETF`.split('|').map(t=>{const i=t.indexOf(' ');return [t.slice(0,i),t.slice(i+1)]});
+const BEKANNT=`ADS.DE Adidas|AIR.DE Airbus|ALV.DE Allianz|BAS.DE BASF|BAYN.DE Bayer|BEI.DE Beiersdorf|BMW.DE BMW|BNR.DE Brenntag|CBK.DE Commerzbank|CON.DE Continental|DTG.DE Daimler Truck|DBK.DE Deutsche Bank|DB1.DE Deutsche Börse|DHL.DE DHL Group (Deutsche Post)|DTE.DE Deutsche Telekom|EOAN.DE E.ON|FRE.DE Fresenius|FME.DE Fresenius Medical Care|HNR1.DE Hannover Rück|HEI.DE Heidelberg Materials|HEN3.DE Henkel Vz.|IFX.DE Infineon|MBG.DE Mercedes-Benz|MRK.DE Merck KGaA|MTX.DE MTU Aero Engines|MUV2.DE Münchener Rück|P911.DE Porsche AG|PAH3.DE Porsche SE|QIA.DE Qiagen|RHM.DE Rheinmetall|RWE.DE RWE|SAP.DE SAP (Frankfurt, Euro)|SRT3.DE Sartorius Vz.|SIE.DE Siemens|ENR.DE Siemens Energy|SHL.DE Siemens Healthineers|SY1.DE Symrise|VOW3.DE Volkswagen Vz.|VNA.DE Vonovia|ZAL.DE Zalando|G1A.DE GEA Group|HAG.DE Hensoldt|R3NK.DE Renk|TKA.DE Thyssenkrupp|LHA.DE Lufthansa|PUM.DE Puma|BOSS.DE Hugo Boss|EVK.DE Evonik|LXS.DE Lanxess|SDF.DE K+S|NDA.DE Aurubis|SHA0.DE Schaeffler|TUI1.DE TUI|NEM.DE Nemetschek|BC8.DE Bechtle|AIXA.DE Aixtron|NDX1.DE Nordex|HOT.DE Hochtief|KGX.DE Kion|LEG.DE LEG Immobilien|FRA.DE Fraport|AFX.DE Carl Zeiss Meditec|AAPL Apple|MSFT Microsoft|NVDA Nvidia|AMZN Amazon|GOOGL Alphabet (Google) A|META Meta (Facebook)|TSLA Tesla|AVGO Broadcom|ORCL Oracle|AMD AMD|INTC Intel|QCOM Qualcomm|MU Micron|TXN Texas Instruments|CSCO Cisco|IBM IBM|CRM Salesforce|ADBE Adobe|NOW ServiceNow|INTU Intuit|PLTR Palantir|SNOW Snowflake|CRWD CrowdStrike|PANW Palo Alto Networks|NET Cloudflare|SHOP Shopify|UBER Uber|ABNB Airbnb|NFLX Netflix|DIS Walt Disney|SPOT Spotify|PYPL PayPal|XYZ Block (Square)|COIN Coinbase|HOOD Robinhood|SMCI Super Micro Computer|ARM Arm Holdings|DELL Dell|ASML ASML (US)|TSM TSMC|BABA Alibaba|PDD PDD (Temu)|SAP SAP (New York, US-Dollar)|BRK-B Berkshire Hathaway B|JPM JPMorgan Chase|BAC Bank of America|GS Goldman Sachs|MS Morgan Stanley|V Visa|MA Mastercard|AXP American Express|BLK BlackRock|LLY Eli Lilly|UNH UnitedHealth|JNJ Johnson & Johnson|PFE Pfizer|MRK Merck & Co.|ABBV AbbVie|TMO Thermo Fisher|MRNA Moderna|NVO Novo Nordisk (US)|WMT Walmart|COST Costco|HD Home Depot|MCD McDonald's|SBUX Starbucks|NKE Nike|KO Coca-Cola|PEP PepsiCo|PG Procter & Gamble|PM Philip Morris|MO Altria|T AT&T|VZ Verizon|O Realty Income|XOM ExxonMobil|CVX Chevron|SHEL Shell (US)|BP BP (US)|NEE NextEra Energy|CCJ Cameco (Uran)|KAP.IL Kazatomprom (Uran, London)|FCX Freeport-McMoRan (Kupfer)|NEM Newmont (Gold)|B Barrick Mining (Gold)|RIO Rio Tinto (US)|BHP BHP (US)|VALE Vale|ALB Albemarle (Lithium)|MP MP Materials|GE GE Aerospace|GEV GE Vernova|CAT Caterpillar|DE Deere|BA Boeing|LMT Lockheed Martin|RTX RTX (Raytheon)|HON Honeywell|UPS UPS|F Ford|GM General Motors|RIVN Rivian|TM Toyota (US)|MC.PA LVMH|OR.PA L'Oréal|RMS.PA Hermès|TTE.PA TotalEnergies|SU.PA Schneider Electric|HO.PA Thales|ASML.AS ASML (Amsterdam, Euro)|NESN.SW Nestlé|NOVN.SW Novartis|ROG.SW Roche|UBSG.SW UBS|NOVO-B.CO Novo Nordisk (Kopenhagen)|BA.L BAE Systems|SHEL.L Shell (London)|LDO.MI Leonardo|RACE Ferrari|7203.T Toyota (Tokio)|6758.T Sony|0700.HK Tencent|1211.HK BYD|XPEV XPeng (New York, US-Dollar)|9868.HK XPeng (Hongkong)|NIO NIO (New York, US-Dollar)|9866.HK NIO (Hongkong)|LI Li Auto (New York, US-Dollar)|2015.HK Li Auto (Hongkong)|1810.HK Xiaomi|0175.HK Geely|9863.HK Leapmotor|3750.HK CATL (Hongkong)|BIDU Baidu (New York, US-Dollar)|9888.HK Baidu (Hongkong)|JD JD.com (New York, US-Dollar)|9618.HK JD.com (Hongkong)|3690.HK Meituan|9988.HK Alibaba (Hongkong)|005930.KS Samsung Electronics|BTC-EUR Bitcoin in Euro|BTC-USD Bitcoin in US-Dollar|ETH-EUR Ethereum in Euro|ETH-USD Ethereum in US-Dollar|SOL-EUR Solana in Euro|XRP-EUR XRP (Ripple) in Euro|ADA-EUR Cardano in Euro|DOGE-EUR Dogecoin in Euro|EUNL.DE iShares MSCI World ETF|VWCE.DE Vanguard FTSE All-World ETF|SXR8.DE iShares S&P 500 ETF|EXS1.DE iShares DAX ETF|^GDAXI DAX (Index)|^MDAXI MDAX (Index)|^STOXX50E Euro Stoxx 50 (Index)|^DJI Dow Jones (Index)|^NDX Nasdaq 100 (Index)|^GSPC S&P 500 (Index)`.split('|').map(t=>{const i=t.indexOf(' ');return [t.slice(0,i),t.slice(i+1)]});
 const glatt=t=>t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ae|oe|ue/g,m=>m[0]).replace(/[^a-z0-9]/g,'');
 function suche(q){
   const g=glatt(q); if(!g) return [];
@@ -811,6 +815,13 @@ function formular(sym){
   kw.value=alt?.kaufwaehrung||'EUR';
   const kl=el('label','Kaufkurs ist angegeben in'); kl.append(kw); form.append(kl);
   if(s){vorschlagsliste(s,s,n);vorschlagsliste(n,s,n);form.querySelector('.treffer').after(el('p','Nicht dabei? Dann das Kürzel von Yahoo Finance eintippen.','klein'))}
+  if(s&&depots.length>1&&neuer_wert){
+    const dl=el('label','Depot'), ds=el('select');
+    for(const d of depots){const op=el('option',d.name); op.value=d.id; ds.append(op)}
+    ds.value=aktuell().id; ds.onchange=()=>waehle(ds.value); dl.append(ds); form.prepend(dl);
+  }
+  if(s&&neuer_wert) [s.value,n.value]=neuer_wert;
+  neuer_wert=null;
   if(alt?.kurs!=null) form.prepend(el('p','Aktueller Kurs: '+preis(alt)));
   if(vorgabe&&vorgabe.symbol===sym){
     const v=vorgabe, i=v.oben?o:u, bisher=v.oben?alt.ziel_oben:alt.ziel_unten;
@@ -873,6 +884,7 @@ function wellenbox(a,orig){
     box.append(el('p',dez(t)));
   });
   if(orig.raster) box.append(el('p','Gröbere Zählung: Als Wendepunkt gelten hier erst Gegenbewegungen ab '+orig.raster+' %, weil das feine Raster keine gültige Zählung ergibt.','klein'));
+  if(orig.raster_index) box.append(el('p','Bei einem Index zählen schon Gegenbewegungen ab '+orig.raster_index+' % als Wendepunkt, weil er ruhiger läuft als einzelne Aktien.','klein'));
   const k=orig.kiz;
   if(k&&/Alternative:|^Keine regelkonforme/.test(orig.welle)){
     const tag=d=>new Date(d+'T12:00:00').toLocaleDateString('de-DE');
@@ -1093,6 +1105,120 @@ function detail(sym){
   if(a.neu) rechts.append(el('p','Kurs und Analyse kommen mit dem nächsten Lauf. Lade die Seite in ein paar Minuten neu.'));
   const b=el('a','Anzahl und Ziele bearbeiten oder Aktie entfernen','link'); b.href='#edit/'+encodeURIComponent(a.symbol); rechts.append(b);
 }
+// Indizes: indizes.py (Repository depot) legt die Auswertung täglich in den Zweig „indizes“
+const INDEXDATEN={};
+async function holeindex(name){
+  const r=await fetch(ordner+name+'.json?ref=indizes',{cache:'no-store',headers:{Authorization:'Bearer '+token(),Accept:'application/vnd.github.raw+json'}});
+  if(r.status===404) throw new Error('Die erste Auswertung fehlt noch. Sie läuft werktags nach Börsenschluss in den USA.');
+  if(!r.ok) throw new Error('GitHub-Fehler '+r.status);
+  return r.json();
+}
+const proz2=x=>(x>=0?'+':'−')+Math.abs(x).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})+' %';
+const tagchip=a=>{const p=(a.kurs/a.vortag-1)*100;return el('span',proz2(p),'chip '+(p>=0?'plus':'minus'))};
+const anteil=(x,n)=>n?Math.round(x/n*100)+' % ('+x+' von '+n+')':'–';
+function indexseite(h,titel,zurueck,ziel,namen,malen){  // Gerüst: laden, dann zeichnen
+  const app=document.getElementById('app');
+  const kopf=()=>{app.replaceChildren(); app.className='raster'; const z=el('a',zurueck,'zurueck'); z.href=ziel; app.append(z)};
+  const fertig=()=>{kopf(); malen(app,...namen.map(n=>INDEXDATEN[n]))};
+  const offen=namen.filter(n=>!INDEXDATEN[n]);
+  if(!offen.length) return fertig();
+  kopf(); app.append(el('h1',titel),el('p','Wird geladen …'));
+  Promise.all(offen.map(async n=>{INDEXDATEN[n]=await holeindex(n)})).then(()=>{if(decodeURIComponent(location.hash.slice(1))===h) fertig()})
+    .catch(e=>{if(decodeURIComponent(location.hash.slice(1))===h){kopf();app.append(el('h1',titel),el('p','Nicht abrufbar: '+e.message,'warn'))}});
+}
+function indexliste(h){
+  indexseite(h,'Indizes','← Alle Depots','#',['uebersicht'],(app,u)=>{
+    app.append(el('h1','Indizes'),el('p','Wellenanalyse für den Index selbst und für jede enthaltene Aktie. Stand: '+tag(u.stand.slice(0,10))+', neu an jedem Werktag nach Börsenschluss in den USA.'));
+    for(const a of u.indizes){
+      const l=el('a','','zeile'), mitte=el('div'), k=el('div','','kopf'), links=el('div'), rechts=el('div','','rechtsb'), b=a.breite;
+      l.href='#index/'+a.kuerzel; mitte.style.flex='1';
+      links.append(el('div',a.name,'aname'),el('div',b.aktien+' Aktien','klein'));
+      rechts.append(el('div',kurs(a.kurs),'preis'),tagchip(a)); k.append(links); const m=mini(a); if(m) k.append(m); k.append(rechts);
+      mitte.append(k,el('div',dez(a.welle.split('. Alternative: ')[0]),'klein welle'),el('div','Über der 200-Tage-Linie: '+anteil(b.ueber200,b.gemessen),'klein'));
+      l.append(mitte,el('span','›','pfeil')); app.append(l);
+    }
+  });
+}
+function breitebox(a){
+  const b=a.breite, box=el('div','','box');
+  box.append(el('h2','Breite des Index'),el('p','Tragen viele Aktien die Bewegung oder nur wenige? Jede Aktie zählt gleich, unabhängig von ihrem Gewicht.','klein'));
+  reihe(box,'Laufende Welle aufwärts',anteil(b.auf,b.aktien)); reihe(box,'Laufende Welle abwärts',anteil(b.ab,b.aktien));
+  if(b.ohne) reihe(box,'Ohne gültige Zählung',anteil(b.ohne,b.aktien));
+  reihe(box,'Über der 200-Tage-Linie',anteil(b.ueber200,b.gemessen)); reihe(box,'Über der 50-Tage-Linie',anteil(b.ueber50,b.gemessen));
+  reihe(box,'Am letzten Handelstag gestiegen',anteil(b.gestiegen,b.aktien));
+  return box;
+}
+function indexkopf(a,wert){
+  const kopf=el('div','','titel'), z=el('div','','kursz'); z.append(el('span',wert,'gross'),tagchip(a));
+  kopf.append(el('h1',a.name),el('div',a.symbol+' · Schlusskurs vom '+tag(a.datum),'klein'),z); return kopf;
+}
+function insdepot(symbol,name,text){
+  const b=el('a',text,'link'); b.href='#neu'; b.onclick=()=>{neuer_wert=[symbol,name]}; return b;
+}
+const inzone=a=>a.zone&&(a.kurs-a.zone[0])*(a.kurs-a.zone[1])<=0;
+const FILTER=[['alle','Alle',()=>true],['auf','Aufwärts',a=>a.richtung===1],['ab','Abwärts',a=>a.richtung===-1],['zone','In der Zone',inzone]];
+const SORT=[['name','Name',(a,b)=>a.name.localeCompare(b.name,'de')],['plus','Größte Gewinner zuerst',(a,b)=>b.kurs/b.vortag-a.kurs/a.vortag],['minus','Größte Verlierer zuerst',(a,b)=>a.kurs/a.vortag-b.kurs/b.vortag],
+  ['weit','Weitester Weg bis zur Zone',(a,b)=>wegzone(b)-wegzone(a)]];
+const wegzone=a=>!a.zone?-1:inzone(a)?0:Math.abs(a.zone[0]/a.kurs-1)*100;
+let ifilter='alle', isort='name', isuche='', ivon='';
+function indexdetail(h,k){
+  indexseite(h,'Index','← Indizes','#indizes',['uebersicht',k],(app,u,d)=>{
+    const a0=u.indizes.find(x=>x.kuerzel===k);
+    if(!a0){app.append(el('h1','Index nicht gefunden'));return}
+    const a={...a0,nur_index:true}; app.className='detail';
+    const spalten=el('div','','spalten'), links=el('div'), rechts=el('div','','rechts'); spalten.append(links,rechts); app.append(spalten);
+    links.append(indexkopf(a,kurs(a.kurs)));
+    const c=chart(a); if(c) links.append(c);
+    reiter(rechts,[['Wellen',[c?.zonen,wellenbox(a,a),ampelbox(a),langbox(a)]],['Breite',[breitebox(a)]],['Zyklus',[zyklusbox(a)]]]);
+    const da=aktien().some(x=>x.symbol===a.symbol);
+    if(!da) rechts.append(insdepot(a.symbol,a.name,'Index ins Depot legen (für Alarme und KI-Analyse)'));
+    if(ivon!==k){ivon=k;ifilter='alle';isuche=''}
+    const teil=el('section','','oben'); app.append(teil);
+    teil.append(el('h2','Alle '+d.aktien.length+' Aktien im '+a.name));
+    const form=el('div'), such=feld(form,'Aktie suchen',isuche,'Name oder Kürzel'); teil.append(form);
+    const sl=el('label','Sortieren nach'), sw=el('select');
+    for(const [w,n] of SORT){const o=el('option',n);o.value=w;sw.append(o)} sw.value=isort; sl.append(sw); form.append(sl);
+    const leiste=el('div','','wahl'), zahlz=el('p','','klein'), flaeche=el('div','','indexaktien'), mehr=el('button','Mehr anzeigen','link mehr'); mehr.type='button';
+    teil.append(leiste,zahlz,flaeche,mehr);
+    let bis=40;
+    const male=()=>{
+      for(const b of leiste.children) b.className=b.dataset.w===ifilter?'an':'';
+      const g=glatt(isuche), f=FILTER.find(x=>x[0]===ifilter)[2];
+      const l=d.aktien.filter(x=>f(x)&&(!g||glatt(x.name).includes(g)||glatt(x.symbol).startsWith(g))).sort(SORT.find(x=>x[0]===isort)[2]);
+      zahlz.textContent=l.length?l.length+(l.length===1?' Aktie':' Aktien'):'Keine Aktie passt dazu.';
+      flaeche.replaceChildren(...l.slice(0,bis).map(x=>aktienzeile(k,x))); mehr.hidden=l.length<=bis;
+    };
+    for(const [w,n] of FILTER){const b=el('button',n); b.type='button'; b.dataset.w=w; b.onclick=()=>{ifilter=w;bis=40;male()}; leiste.append(b)}
+    such.oninput=()=>{isuche=such.value;bis=40;male()}; sw.onchange=()=>{isort=sw.value;bis=40;male()}; mehr.onclick=()=>{bis+=100;male()};
+    male();
+    if(d.fehlt.length) teil.append(el('p','Ohne ausreichende Kurse und deshalb nicht dabei: '+d.fehlt.join(', ')+'.','klein'));
+    teil.append(el('p','Mitgliederliste von Wikipedia, Stand '+tag(d.mitglieder_stand)+'. Nach einem Indexwechsel kann sie einige Tage nachhinken. Im Rückwärtstest waren die Zielzonen nicht besser als Zufall, die Liste ist deshalb keine Kaufliste.','klein'));
+  });
+}
+const wellenkurz=a=>!a.nr?'Keine gültige Zählung':'Welle '+a.nr+' läuft '+(a.richtung>0?'aufwärts':'abwärts');
+function aktienzeile(k,a){
+  const l=el('a','','zeile'), mitte=el('div'), kopf=el('div','','kopf'), links=el('div'), rechts=el('div','','rechtsb');
+  l.href='#index/'+k+'/'+encodeURIComponent(a.symbol); mitte.style.flex='1';
+  links.append(el('div',a.name,'aname'),el('div',a.symbol,'klein')); rechts.append(el('div',kurs(a.kurs)+' '+wae(a),'preis'),tagchip(a));
+  kopf.append(links,rechts); mitte.append(kopf,el('div',wellenkurz(a),'klein welle'));
+  if(a.zone) mitte.append(el('div',inzone(a)?'In der Zielzone':'Noch '+wegzone(a).toLocaleString('de-DE',{maximumFractionDigits:1})+' % bis zur Zielzone ab '+kurs(a.zone[0]),'klein'));
+  const t=a.technik?.haupt; if(t) mitte.append(el('span',AMPEL[t.farbe][0],'schild oben ampel-'+t.farbe));
+  l.append(mitte,el('span','›','pfeil')); return l;
+}
+function indexaktie(h,k,sym){
+  indexseite(h,'Aktie','← Zum Index','#index/'+k,[k,k+'-kurse'],(app,d,kk)=>{
+    const x=d.aktien.find(y=>y.symbol===sym), v=kk.verlauf[sym];
+    if(!x||!v){app.append(el('h1','Aktie nicht gefunden'));return}
+    const orig={...x,tage:kk.kalender[v[0]],verlauf:v[1],nur_index:true}, a=zeigbar(orig); if(a!==orig) a.vortag=rund(x.vortag*a.kurs/x.kurs);
+    app.className='detail';
+    const spalten=el('div','','spalten'), links=el('div'), rechts=el('div','','rechts'); spalten.append(links,rechts); app.append(umschalter(),spalten);
+    links.append(indexkopf(a,preis(a))); const c=chart(a,orig); if(c) links.append(c);
+    reiter(rechts,[['Wellen',[c?.zonen,wellenbox(a,orig),ampelbox(a)]]]);
+    const wo=depots.find(p=>aktien(p.id).some(y=>y.symbol===sym));
+    if(wo) rechts.append(el('p','Liegt schon in „'+wo.name+'“. Dort findest du auch KI-Analyse und Alarme.','hinweis oben'));
+    rechts.append(insdepot(sym,x.name,wo?'In ein weiteres Depot legen':'Ins Depot legen (für Alarme und KI-Analyse)'));
+  });
+}
 // Trefferquote: Prognose-Tagebuch (prognosen.json) und Rückwärtstest (rueckblick.json)
 let buch=null;
 async function hole(name){
@@ -1250,6 +1376,12 @@ const FAQ=[
    'Kurse und Fundamentaldaten kommen von Yahoo Finance. Bei US-Firmen füllen Berichte der US-Börsenaufsicht SEC einzelne Lücken, diese Werte haben ein Sternchen. Auch die Insidergeschäfte stammen von der SEC.'],
   ['Warum fehlen bei manchen Aktien Daten?',
    'Yahoo liefert nicht für jede Firma alles, vor allem außerhalb der USA. Die App lässt ein Feld lieber leer, als einen zweifelhaften Wert zu zeigen. Insidermeldungen gibt es nur für Firmen, die bei der SEC melden.']]],
+['Indizes',[
+  ['Was zeigt die Seite „Indizes“?',
+   'Die Wellenanalyse für DAX, MDAX, Euro Stoxx 50, Dow Jones, Nasdaq 100 und S&P 500. Dazu siehst du, wie viele Aktien des Index steigen oder fallen, und die Zählung für jede einzelne Aktie.',
+   'Die Auswertung läuft einmal an jedem Werktag nach Börsenschluss in den USA. Sie kostet nichts extra, weil dort keine KI schreibt.'],
+  ['Wie bekomme ich einen Alarm für einen Index?',
+   'Öffne den Index und tippe auf „Index ins Depot legen“. Danach behandelt ihn die App wie eine Aktie, mit Kurszielen, Telegram-Alarm und KI-Analyse. Lass die Anzahl leer, denn einen Index kann man nicht direkt kaufen.']]],
 ['Trefferquote',[
   ['Wie gut sind die Prognosen?',
    'Bisher nicht nachweisbar besser als der Zufall. Im Rückwärtstest trafen die Zielzonen nicht öfter als dieselbe Wette auf andere Aktien. Die aktuellen Werte stehen auf der Startseite unter „Trefferquote der Prognosen“.'],
@@ -1301,6 +1433,8 @@ function zeige(bleib){
   if(!daten){if(!token()) anmelden(); return}
   if(h==='neu') formular();
   else if(h==='trefferquote') trefferseite();
+  else if(h==='indizes') indexliste(h);
+  else if(h.startsWith('index/')){const [,k,...r]=h.split('/'); r.length?indexaktie(h,k,r.join('/')):indexdetail(h,k)}
   else if(h==='depot-neu') depotformular(true);
   else if(h==='depot-edit') depotformular(false);
   else if(h.startsWith('edit/')) formular(h.slice(5));
@@ -1331,7 +1465,7 @@ async function start(){
   if(daten) neu_zeigen();
   else if(location.hash==='#faq') faqseite();
   else{const app=document.getElementById('app'); app.className=''; app.replaceChildren(el('p','Kurse werden geladen …'))}
-  const vorher=geaendert; buch=null;
+  const vorher=geaendert; buch=null; for(const k in INDEXDATEN) delete INDEXDATEN[k];
   try{
     const r=await fetch(ordner+'data.json',{cache:'no-store',headers:{Authorization:'Bearer '+token(),Accept:'application/vnd.github.raw+json'}});
     if(r.status===401){merke('');throw new Error('Der Token ist ungültig oder abgelaufen.')}
@@ -1351,7 +1485,7 @@ async function start(){
 }
 start();
 // Seitenwechsel: tiefer hinein gleitet von rechts, zurück von links
-const ebene=h=>h===''?0:h.startsWith('depot/')||h==='trefferquote'||h==='faq'||h==='depot-neu'?1:h.startsWith('edit/')?3:2;
+const ebene=h=>h===''?0:h.startsWith('depot/')||h==='trefferquote'||h==='indizes'||h==='faq'||h==='depot-neu'?1:h.startsWith('edit/')||/^index\/.+\//.test(h)?3:2;
 let seite=decodeURIComponent(location.hash.slice(1));
 addEventListener('hashchange',()=>{
   const vor=seite; seite=decodeURIComponent(location.hash.slice(1));
